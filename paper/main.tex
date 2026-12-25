@@ -1,0 +1,388 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,tabularx,array,caption,subcaption}
+\usepackage{siunitx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,every axis/.append style={width=\linewidth,height=0.72\linewidth,font=\small,grid=major,grid style={gray!20},legend style={font=\footnotesize,draw=none,fill=white,fill opacity=0.8,text opacity=1},legend cell align=left}}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\definecolor{cA}{HTML}{0072B2}\definecolor{cB}{HTML}{D55E00}\definecolor{cC}{HTML}{009E73}\definecolor{cD}{HTML}{7A7A7A}
+\newcommand{\vm}{\mathbf{m}}\newcommand{\vh}{\hat{\mathbf{h}}}\newcommand{\vx}{\mathbf{x}}
+\newcommand{\dd}{\mathrm{d}}\newcommand{\ii}{\mathrm{i}}\newcommand{\ee}{\mathrm{e}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{Ephemeral Memory Sand: Collective Motion through\\ a Fading and Precessing Orientational Memory Field}
+% arXiv requires real author names: replace the pseudonym and add an affiliation before submitting.
+\author{Nauja\\ \small Independent researcher\\ \small \url{https://github.com/Nauja/chronosilt}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study a minimal model of collective motion in which self-propelled agents never interact directly. Each agent writes its heading into a grid of vectors, the \emph{memory sand}, and steers toward the vector it reads a short distance ahead. The medium has dynamics of its own: every stored vector fades exponentially and rotates at a prescribed rate $\omega$. A mean-field description gives a closed equation for the collective rotation rate $\Omega$ of the ordered state, which is always slower than the medium, and an explicit noise threshold below which disorder is unstable. In simulations with $350$ agents, the population orders into a single polar flow within about \SI{20}{\second}; vortices are abundant but transient. At the reference parameters we measure $\Omega=0.310$, against a predicted $0.326$ and a medium rate of $0.55$ (all in \si{\radian\per\second}). The prediction degrades when agents condense into dense fronts, and for $\omega\gtrsim1.25$ rotation can stop altogether, an effect that we attribute to the periodic domain and did not observe in a domain twice as wide. We compare the model with existing ones, both qualitatively and by simulating Vicsek-type, chiral Vicsek-type and \emph{Physarum}-type baselines. The clearest difference is that order is stored in the environment: after all headings are randomized, the population recovers its previous direction, whereas directly aligning agents choose a new one.
+\end{abstract}
+
+\section{Introduction}
+
+Large groups of simple agents can move coherently without a leader. In the model of Vicsek et al.~\cite{vicsek1995}, particles moving at constant speed adopt the average direction of their neighbors, and order appears when noise is low or density is high. This model and its continuum theory~\cite{toner1995} underpin much of the study of active matter~\cite{vicsek2012,marchetti2013}, and similar local rules produce flocks in computer graphics~\cite{reynolds1987}.
+
+A second route to coordination is \emph{stigmergy}: agents modify their environment, and the modified environment guides later agents~\cite{theraulaz1999}. Ant-inspired optimization~\cite{dorigo1996}, active-walker models of trail systems~\cite{helbing1997} and agent models of \emph{Physarum} networks~\cite{jones2010} all work this way. In these models the trace is a scalar: it records how much was deposited, not which way the depositor was going.
+
+Here we study a model that combines both ideas and adds a third. The trace is a \emph{vector} that stores a heading, agents align with it, and the medium \emph{changes the stored information} by rotating it while it fades. An old trail therefore points somewhere other than where its author went. We ask what this does to collective motion. Our contributions are:
+\begin{enumerate}
+\item a precise definition of the model, with an update that does not depend on agent numbering and a bounded turning rate (Section~\ref{sec:model});
+\item a mean-field theory for the collective rotation rate and the stability of the disordered state (Section~\ref{sec:theory});
+\item simulations that test the theory and show where it fails (Section~\ref{sec:results});
+\item a qualitative and quantitative comparison with existing models (Section~\ref{sec:comparison}).
+\end{enumerate}
+The model runs interactively in a web browser, and the code for all experiments is provided.
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Direct alignment.} In Vicsek-type models~\cite{vicsek1995,chate2008}, alignment acts between particles that are close to each other at the same time. Variants add attraction and repulsion zones~\cite{couzin2002}, or delays through the order in which agents react~\cite{packard2025}.
+
+\paragraph{Rotation and vortices.} Liebchen and Levis~\cite{liebchen2017} give every particle an intrinsic rotation frequency; slow rotation yields large rotating droplets and fast rotation yields microflocks of limited size. Sumino et al.~\cite{sumino2012} observed vortex lattices of microtubules, and Nagai et al.~\cite{nagai2015} reproduced related states with particles whose angular velocity has a finite memory time. In these models rotation and memory belong to the \emph{particles}. In ours they belong to the \emph{medium}, and an isolated agent on empty ground has no preferred turning direction.
+
+\paragraph{Scalar trails.} Active walkers~\cite{helbing1997} and \emph{Physarum} agents~\cite{jones2010} follow the intensity of a decaying scalar trace. Bacteria interacting with their own or others' secreted trails have been modeled similarly~\cite{kranz2016,gelimson2016}. Chemical signaling between self-propelled agents generates further multi-scale structure~\cite{ziepke2022}, and field theories exist for particles sharing a long-lived trail~\cite{pineau2025}.
+
+\paragraph{Directed trails.} The closest work we know of is that of Boissard, Degond and Motsch~\cite{boissard2013}, in which ants deposit \emph{directed} pheromones and align with them. Storing direction in the environment is therefore not new. The differences are that their pheromones are discrete particles whose direction is fixed for their whole lifetime, that their simulations mostly use nematic alignment (a trail can be followed both ways), and that they focus on the formation of trail networks. In our model traces are averaged into a field, alignment is polar, and the stored direction precesses.
+
+\paragraph{Cellular automata.} Langton's artificial-life automata~\cite{langton1986} include agents that move on and modify a lattice. Our agents likewise write to a grid, but move in continuous space.
+
+\section{Model}
+\label{sec:model}
+
+\subsection{State}
+
+Agents $i=1,\dots,N$ have positions $\vx_i$ in a periodic square of side $\ell$ (with $\ell=1$ unless stated) and headings $\psi_i$, with $\vh_i=(\cos\psi_i,\sin\psi_i)$. The square is divided into cells of side $1/M$, each holding a memory vector $\vm_c\in\mathbb{R}^2$ with $\|\vm_c\|\le1$. Its angle stores a direction and its norm a confidence. Storing a vector rather than an angle avoids the $2\pi$ discontinuity when headings are blended.
+
+\subsection{Update}
+
+One time step $\Delta t$ applies four rules in order.
+
+\paragraph{1. Steer.} All agents read the \emph{same} field. Agent $i$ samples $\vm_i^{*}$ by bilinear interpolation at $\vx_i+d\,\vh_i$ and computes the signed angle $\Delta_i\in(-\pi,\pi]$ from $\vh_i$ to $\vm_i^{*}$. Then
+\begin{equation}
+\psi_i\leftarrow\psi_i+\operatorname{clamp}\!\left(\alpha\,\|\vm_i^{*}\|\,\Delta_i,\,-\Omega_{\max},\,\Omega_{\max}\right)\Delta t+\sigma\sqrt{\Delta t}\;\xi_i,\qquad \xi_i\sim\mathcal{N}(0,1).
+\label{eq:steer}
+\end{equation}
+The factor $\|\vm_i^{*}\|$ makes weak memory exert little torque, so the undefined angle of a zero vector is harmless. The bound $\Omega_{\max}=0.4\,Mv_0$ keeps the steered turning radius $v_0/\Omega_{\max}$ at $2.5$ cells or more. Bounding $\alpha$ alone would not achieve this, because $|\Delta_i|$ can reach $\pi$.
+
+\paragraph{2. Move.} $\vx_i\leftarrow\vx_i+v_0\,\vh_i\,\Delta t$ (modulo $\ell$), using the new heading.
+
+\paragraph{3. Deposit.} If $k$ agents now occupy cell $c$,
+\begin{equation}
+\vm_c\leftarrow(1-\eta)^k\,\vm_c+\left[1-(1-\eta)^k\right]\frac1k\sum_{j\in c}\vh_j .
+\label{eq:deposit}
+\end{equation}
+This has the strength of $k$ successive single deposits while weighting all $k$ agents equally. Together with the shared read in step~1, it makes the update independent of agent numbering.
+
+\paragraph{4. Fade and precess.} Every cell is updated by
+\begin{equation}
+\vm_c\leftarrow\lambda\,\mathbf{R}(\omega\Delta t)\,\vm_c ,
+\label{eq:precess}
+\end{equation}
+where $\mathbf{R}$ is a rotation matrix and $0<\lambda<1$. Vectors shorter than $10^{-3}$ are set to zero.
+
+\subsection{Parameters}
+
+Table~\ref{tab:params} lists the reference values. The memory half-life is $\Delta t\ln2/(-\ln\lambda)\approx\SI{0.92}{\second}$, close to the mean time between visits to a given cell, $1/(Nv_0/M)\approx\SI{0.92}{\second}$, so a trail survives roughly until the next agent arrives.
+
+\begin{table}[ht]
+\centering
+\caption{Reference parameters. Lengths are in units of the reference domain side.}
+\label{tab:params}
+\begin{tabular}{llll}
+\toprule
+Symbol & Meaning & Value & Unit\\
+\midrule
+$N$ & number of agents & 350 & --\\
+$M$ & cells per unit length & 90 & --\\
+$\Delta t$ & time step & 0.016 & s\\
+$v_0$ & speed & 0.28 & s$^{-1}$\\
+$d$ & look-ahead distance & 0.018 & --\\
+$\eta$ & deposit rate per visit & 0.35 & --\\
+$\omega$ & precession rate of the medium & 0.55 & rad\,s$^{-1}$\\
+$\lambda$ & memory retained per step & 0.988 & --\\
+$\alpha$ & steering strength & 4.5 & s$^{-1}$\\
+$\sigma$ & angular noise & 0.15 & rad\,s$^{-1/2}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Mean-field theory}
+\label{sec:theory}
+
+We neglect fluctuations of density and correlations between agents and cells. Identify vectors with complex numbers: let $m$ be the memory and $p=\langle\ee^{\ii\psi}\rangle$ the polarization. A cell is visited on average $N/(M\ell)^2$ times per step, so averaging \eqref{eq:deposit} and \eqref{eq:precess} gives
+\begin{equation}
+\dot m=(\ii\omega-\gamma)\,m+\kappa\,(p-m),\qquad
+\gamma=\frac{-\ln\lambda}{\Delta t},\qquad
+\kappa=\frac{\eta N}{(M\ell)^2\,\Delta t}.
+\label{eq:mf}
+\end{equation}
+Let $\Gamma=\gamma+\kappa$. At reference parameters $\gamma=0.755$, $\kappa=0.945$ and $\Gamma=\SI{1.70}{\per\second}$.
+
+\subsection{Rotation of the ordered state}
+
+Without noise, look for a uniform state in which all headings are equal and rotate at rate $\Omega$, so $p=\ee^{\ii\Omega t}$. Equation~\eqref{eq:mf} gives
+\begin{equation}
+m=\frac{\kappa}{\Gamma+\ii(\Omega-\omega)}\,\ee^{\ii\Omega t},
+\end{equation}
+so the memory leads the agents by the angle $\delta=\arctan\left[(\omega-\Omega)/\Gamma\right]$. The agents turn at rate $\alpha|m|\delta$ (below the clamp), and self-consistency requires
+\begin{equation}
+\Omega=\frac{\alpha\kappa}{\sqrt{\Gamma^2+(\omega-\Omega)^2}}\,\arctan\frac{\omega-\Omega}{\Gamma}
+\label{eq:Omega}
+\end{equation}
+For $\omega>0$ the right-hand side is positive at $\Omega=0$ and zero at $\Omega=\omega$, so a solution exists with $0<\Omega<\omega$: the population follows the medium but always lags behind its rate. The reason is that agents constantly rewrite the sand with their present heading, which resets its rotation. For slow precession,
+\begin{equation}
+\frac{\Omega}{\omega}\to\frac{\alpha\kappa}{\alpha\kappa+\Gamma^2},
+\label{eq:slow}
+\end{equation}
+which equals $0.60$ at reference parameters.
+
+An agent in this state moves on a circle of radius $v_0/\Omega$. At reference parameters this is $0.86$, comparable to the whole domain, which already suggests that small persistent whirlpools are not the steady state.
+
+\subsection{Instability of the disordered state}
+
+Let $D=\sigma^2/2$. The heading density $P(\psi,t)$ obeys $\partial_tP=-\partial_\psi(\alpha|m|\Delta P)+D\,\partial_\psi^2P$, where $\Delta$ is the angle from $\psi$ to $\arg m$, a sawtooth that jumps by $2\pi$ at the direction opposite to $m$. Linearizing around $P=1/2\pi$ and projecting on the first harmonic, the smooth part of $\partial_\psi\Delta$ averages to zero and the jump contributes exactly $\alpha m$:
+\begin{equation}
+\dot p=-Dp+\alpha m .
+\end{equation}
+Combined with \eqref{eq:mf}, perturbations $\propto\ee^{st}$ satisfy $(s+D)(s+\Gamma-\ii\omega)=\alpha\kappa$. Setting $\operatorname{Re}s=0$ gives the frequency $D\omega/(D+\Gamma)$ and the threshold
+\begin{equation}
+\alpha\kappa=D\,\Gamma\left[1+\frac{\omega^2}{(\Gamma+D)^2}\right]
+\label{eq:threshold}
+\end{equation}
+Disorder is unstable when $\alpha\kappa$ exceeds the right-hand side. Precession raises the coupling needed for order, but only weakly while $\omega\ll\Gamma+D$. In terms of noise, \eqref{eq:threshold} gives critical values $\sigma_c=2.24$, $2.22$ and $2.09$ for $\omega=0$, $0.55$ and $1.5$. The reference value $\sigma=0.15$ is far inside the ordered regime.
+
+\section{Simulation results}
+\label{sec:results}
+
+\subsection{Methods}
+
+Experiments use a C port of the interactive implementation. With noise disabled and identical initial conditions, agent positions and headings in the two codes agreed to within $10^{-5}$ after $200$ steps. Runs start from uniformly random positions and headings on empty sand. Unless stated otherwise they last \SI{200}{\second} ($12\,500$ steps), with averages over the second half. Errors are standard errors over $n$ independent seeds. We measure:
+\begin{itemize}
+\item the polar order $\Phi=|\langle\ee^{\ii\psi_i}\rangle|$ and nematic order $Q=|\langle\ee^{2\ii\psi_i}\rangle|$;
+\item the collective rate $\Omega$, the mean rate of change of $\arg\langle\ee^{\ii\psi_i}\rangle$;
+\item the clustering index $F$, the variance-to-mean ratio of agent counts in boxes of side $0.1$ ($F=1$ for a Poisson distribution);
+\item the number of vortices, counted as nonzero windings of the memory direction around plaquettes of the field averaged over $5\times5$ cells.
+\end{itemize}
+
+\subsection{Ordering: vortices are transient}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.31\linewidth}\includegraphics[width=\linewidth]{figures/silt-1s.png}\caption{$t=\SI{1}{\second}$}\end{subfigure}\hfill
+\begin{subfigure}{0.31\linewidth}\includegraphics[width=\linewidth]{figures/silt-10s.png}\caption{$t=\SI{10}{\second}$}\end{subfigure}\hfill
+\begin{subfigure}{0.31\linewidth}\includegraphics[width=\linewidth]{figures/silt-100s.png}\caption{$t=\SI{100}{\second}$}\end{subfigure}
+\caption{One run at reference parameters. Hue is the stored direction and saturation its strength; black marks are agents. Crossing trails merge into streams, then into one flow whose direction rotates.}
+\label{fig:snapshots}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={time (s)},ylabel={polar order $\Phi$},xmin=0,xmax=30,ymin=0,ymax=1.05,legend pos=south east]
+\addplot[cA,thick] table[x=t,y=phi]{data/order-0.dat};\addlegendentry{$\omega=0$}
+\addplot[cB,thick,dashed] table[x=t,y=phi]{data/order-0.55.dat};\addlegendentry{$\omega=0.55$}
+\end{axis}\end{tikzpicture}\caption{Order}\end{subfigure}\hfill
+\begin{subfigure}{0.48\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={time (s)},ylabel={vortices in the field},xmin=0,xmax=30,ymin=0]
+\addplot[cA,thick] table[x=t,y=defects]{data/order-0.dat};\addlegendentry{$\omega=0$}
+\addplot[cB,thick,dashed] table[x=t,y=defects]{data/order-0.55.dat};\addlegendentry{$\omega=0.55$}
+\end{axis}\end{tikzpicture}\caption{Vortices}\end{subfigure}
+\caption{Ordering from random initial conditions, averaged over $16$ seeds.}
+\label{fig:ordering}
+\end{figure}
+
+Figures~\ref{fig:snapshots} and~\ref{fig:ordering} show the evolution from disorder. The initial tangle contains many vortices (about $77$ at \SI{0.4}{\second}), which annihilate as streams merge. By \SI{12}{\second} fewer than one remains on average, and by \SI{20}{\second} none do, while $\Phi$ exceeds $0.98$. The curves for $\omega=0$ and $\omega=0.55$ are similar, so precession neither creates lasting vortices nor prevents order at this rate. The whirlpools that are visually striking in the interactive version are thus a feature of the transient, of user stirring, and of the slow turning of the whole flow, not a steady vortex phase.
+
+\subsection{Collective rotation}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={medium rate $\omega$ (rad/s)},ylabel={collective rate $\Omega$ (rad/s)},xmin=0,xmax=1.55,ymin=-0.05,ymax=1,legend pos=north west]
+\addplot[cD,dotted,thick,domain=0:1]{x};\addlegendentry{$\Omega=\omega$}
+\addplot[cA,thick] table[x=x,y=theory]{data/omega.dat};\addlegendentry{theory, Eq.~\eqref{eq:Omega}}
+\addplot[cB,only marks,mark=*,mark size=1.6pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=Omega,y error=err]{data/omega.dat};\addlegendentry{simulation}
+\end{axis}\end{tikzpicture}\caption{Varying precession}\end{subfigure}\hfill
+\begin{subfigure}{0.48\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={steering strength $\alpha$ (s$^{-1}$)},ylabel={collective rate $\Omega$ (rad/s)},xmin=0,xmax=10.5,ymin=0,ymax=0.5,legend pos=south east]
+\addplot[cA,thick] table[x=x,y=theory]{data/alpha.dat};\addlegendentry{theory, Eq.~\eqref{eq:Omega}}
+\addplot[cB,only marks,mark=*,mark size=1.6pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=Omega,y error=err]{data/alpha.dat};\addlegendentry{simulation}
+\end{axis}\end{tikzpicture}\caption{Varying steering, $\omega=0.55$}\end{subfigure}
+
+\medskip
+\begin{subfigure}{0.48\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={memory retained per step $\lambda$},ylabel={collective rate $\Omega$ (rad/s)},xmin=0.948,xmax=1,ymin=0,ymax=0.5,legend pos=north west,xtick={0.95,0.96,0.97,0.98,0.99,1},x tick label style={/pgf/number format/fixed,/pgf/number format/precision=2}]
+\addplot[cA,thick] table[x=x,y=theory]{data/lam.dat};\addlegendentry{theory, Eq.~\eqref{eq:Omega}}
+\addplot[cB,only marks,mark=*,mark size=1.6pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=Omega,y error=err]{data/lam.dat};\addlegendentry{simulation}
+\end{axis}\end{tikzpicture}\caption{Varying memory, $\omega=0.55$}\end{subfigure}\hfill
+\begin{subfigure}{0.48\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={medium rate $\omega$ (rad/s)},ylabel={clustering index $F$},xmin=0,xmax=1.55,ymin=0]
+\addplot[cC,thick,mark=*,mark size=1.6pt] table[x=x,y=fano]{data/omega.dat};
+\end{axis}\end{tikzpicture}\caption{Clustering}\end{subfigure}
+\caption{Collective rotation rate against mean-field theory, which has no fitted parameter ($n=8$ seeds per point; error bars are often smaller than the marks). The theory fails where agents cluster (d).}
+\label{fig:omega}
+\end{figure}
+
+The ordered flow rotates more slowly than the medium, as predicted (Figure~\ref{fig:omega}). At reference parameters we measure $\Omega=0.3095\pm0.0007$, compared with $0.326$ from \eqref{eq:Omega}. For $\omega\le0.55$ the theory is within about $5\%$, and it captures the saturation with $\alpha$, with an error that grows to $12\%$ at $\alpha=10$.
+
+Agreement worsens when memory is short: at $\lambda=0.95$ the measured rate is $0.063$ against a predicted $0.108$. There $F\approx13$, compared with $4$ at reference parameters. Clustering violates the uniform-density assumption. A plausible reading is that an agent in a dense stream mostly reads sand that was rewritten moments ago and has had little time to rotate, which reduces the torque.
+
+\subsection{Rotation arrest is a finite-size effect}
+\label{sec:arrest}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.34\linewidth}\includegraphics[width=\linewidth]{figures/silt-locked.png}\end{minipage}\hfill
+\begin{minipage}{0.6\linewidth}
+\caption{Arrested state at $\omega=1.5$, $t=\SI{200}{\second}$. Agents form a front that spans the periodic domain and travels into its own wake. Behind the front, the color sequence shows the stored direction precessing with age.}
+\label{fig:locked}
+\end{minipage}
+\end{figure}
+
+Above $\omega\approx1.2$ the behavior changes abruptly. The fraction of runs in which rotation stops ($|\Omega|<0.02$ over the averaging window) grows from $0/8$ at $\omega=1.2$ to $3/8$, $6/8$, $8/8$ and $8/8$ at $\omega=1.25$, $1.3$, $1.4$ and $1.5$. In the arrested state agents form a dense front ($F\approx59$ at $\omega=1.5$) that crosses the domain in a straight line (Figure~\ref{fig:locked}). In all $25$ arrested runs of the $\omega$ sweeps, the direction of travel was between $0.23$ and $0.52$~rad from a grid axis, always turned from the axis against the sense of precession.
+
+The front spans the periodic domain and returns to its own wake after roughly $\ell/v_0\approx\SI{3.6}{\second}$, by which time the wake at $\omega=1.5$ has precessed by most of a turn. We therefore interpret the arrest as a resonance between the lap time and the precession period: the nearly complete turn leaves the old wake pointing slightly \emph{behind} the front's heading, which can balance the forward torque of the fresh sand. This is an interpretation, not a derivation, but it implies that arrest should depend on domain size. It does: with $\ell=2$ at the same density and $\omega=1.5$, none of four runs stopped ($\Omega$ between $0.19$ and $0.34$), and global order was low ($\Phi$ between $0.29$ and $0.44$) although local order stayed high.
+
+Size also matters at reference parameters. With $\ell=2$ we find $\Phi\approx0.98$ and $\Omega$ between $0.28$ and $0.29$ ($4$ runs), and with $\ell=3$, $\Phi$ between $0.88$ and $0.93$ and $\Omega$ between $0.18$ and $0.22$ ($3$ runs of \SI{160}{\second}). The larger systems may not have finished ordering, so we make no claim about the infinite-size limit.
+
+\subsection{Noise}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.52\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={noise $\sigma$ (rad\,s$^{-1/2}$)},ylabel={polar order $\Phi$},xmin=0,xmax=3.1,ymin=0,ymax=1.05,legend pos=south west]
+\addplot[cA,thick,mark=*,mark size=1.4pt] table[x=sigma,y=phi]{data/noise-0.dat};\addlegendentry{$\omega=0$}
+\addplot[cB,thick,dashed,mark=square*,mark options={solid},mark size=1.4pt] table[x=sigma,y=phi]{data/noise-0.55.dat};\addlegendentry{$\omega=0.55$}
+\addplot[cC,thick,dotted,mark=triangle*,mark options={solid},mark size=1.8pt] table[x=sigma,y=phi]{data/noise-1.5.dat};\addlegendentry{$\omega=1.5$}
+\draw[cA,thin] (axis cs:2.237,0)--(axis cs:2.237,1.05);\draw[cC,thin,dotted] (axis cs:2.086,0)--(axis cs:2.086,1.05);
+\end{axis}\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.44\linewidth}
+\caption{Order against noise ($n=6$). Vertical lines are the mean-field thresholds \eqref{eq:threshold} for $\omega=0$ (solid) and $\omega=1.5$ (dotted); the one for $\omega=0.55$ is indistinguishable from the first.}
+\label{fig:noise}
+\end{minipage}
+\end{figure}
+
+Order is lost as noise grows (Figure~\ref{fig:noise}). For $\omega=0$ and $0.55$, $\Phi$ falls from $0.60$ at $\sigma=1.6$ to about $0.10$ at $\sigma=2.0$, somewhat below the mean-field value of $2.2$. A lower threshold is expected, since mean-field theory ignores fluctuations. As predicted, precession at $0.55$ hardly matters, while $\omega=1.5$ weakens order at intermediate noise, by more than \eqref{eq:threshold} suggests. We did not perform the finite-size scaling needed to locate a transition or determine its order.
+
+\section{Comparison with existing models}
+\label{sec:comparison}
+
+\subsection{Mechanisms}
+
+Table~\ref{tab:qual} places the model among those of Section~\ref{sec:related}. Two properties separate it from the rest: the trace holds a polar direction, and that direction evolves after it is written. We know of no earlier model with both, although our literature search was limited.
+
+\begin{table}[ht]
+\centering\small
+\caption{Qualitative comparison. ``Medium dynamics'' is what happens to the trace once deposited.}
+\label{tab:qual}
+\begin{tabularx}{\linewidth}{@{}LLLLL@{}}
+\toprule
+Model & Interaction & Information carried & Medium dynamics & Typical outcome\\
+\midrule
+Vicsek~\cite{vicsek1995,chate2008} & direct, polar & current headings & no medium & global order, traveling bands\\
+Chiral Vicsek~\cite{liebchen2017} & direct, polar, spinning particles & current headings & no medium & rotating droplets, microflocks\\
+Angular memory~\cite{sumino2012,nagai2015} & direct, polar or nematic & headings; memory in particle's turning & no medium & vortex lattices, bands\\
+Active walkers~\cite{helbing1997} & scalar trail & amount of traffic & decay & trail systems\\
+\emph{Physarum} agents~\cite{jones2010} & scalar trail & amount deposited & decay, diffusion & transport networks\\
+Directed pheromones~\cite{boissard2013} & directed trail, mostly nematic & heading of depositor & finite lifetime, fixed direction & trail networks\\
+\textbf{This work} & vector field, polar & averaged heading and confidence & decay \emph{and precession} & slowly rotating flow; fronts\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Baselines}
+
+We implemented three simplified baselines. They represent the \emph{type} of interaction in the cited models and are not exact reproductions.
+\begin{itemize}
+\item \textbf{Vicsek type.} The sampled memory in \eqref{eq:steer} is replaced by the mean heading vector of agents within distance $0.06$ (about four agents at uniform density). All other parameters are unchanged, so only the channel of interaction differs.
+\item \textbf{Chiral Vicsek type.} As above, with an intrinsic turning rate of $0.55$~rad/s added to every agent, equal to the precession rate of the sand.
+\item \textbf{Physarum type.} A scalar-trail model after Jones~\cite{jones2010}: $200\times200$ lattice, $6000$ agents ($15\%$ of sites), sensors at \SI{22.5}{\degree} and $9$ cells, turns of \SI{45}{\degree}, steps of one cell, $3\times3$ mean filter and $10\%$ decay per step. We run it at this denser scale because with only $350$ agents it collapsed into clusters. Multiple agents may share a cell. Runs last $3750$ steps.
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\caption{Steady-state measurements ($n=8$, mean $\pm$ standard error). Clustering is omitted for the \emph{Physarum} type because it depends on density.}
+\label{tab:quant}
+\begin{tabular}{lcccc}
+\toprule
+Model & $\Phi$ & $Q$ & $\Omega$ (rad/s) & $F$\\
+\midrule
+This work, $\omega=0.55$ & $0.9940\pm0.0001$ & $0.976\pm0.001$ & $0.3095\pm0.0007$ & $4.0\pm0.1$\\
+This work, $\omega=0$ & $0.9959\pm0.0001$ & $0.9837\pm0.0002$ & $-0.0001\pm0.0002$ & $2.5\pm0.2$\\
+Vicsek type & $0.9954\pm0.0003$ & $0.982\pm0.001$ & $-0.0003\pm0.0003$ & $10.0\pm0.8$\\
+Chiral Vicsek type & $0.9961\pm0.0004$ & $0.985\pm0.002$ & $0.5499\pm0.0004$ & $12.1\pm1.5$\\
+\emph{Physarum} type & $0.66\pm0.09$ & $0.804\pm0.003$ & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}{0.31\linewidth}\includegraphics[width=\linewidth]{figures/silt-100s.png}\caption{This work}\end{subfigure}\hfill
+\begin{subfigure}{0.31\linewidth}\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.985\linewidth]{figures/vicsek.png}}\caption{Vicsek type}\end{subfigure}\hfill
+\begin{subfigure}{0.31\linewidth}\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.985\linewidth]{figures/physarum.png}}\caption{\emph{Physarum} type}\end{subfigure}
+\caption{Late states of three models. In (b) agents are colored by heading; in (c) gray is the scalar trail and red the agents.}
+\label{fig:models}
+\end{figure}
+
+Table~\ref{tab:quant} and Figure~\ref{fig:models} summarize the results. At low noise, the two directly aligning models order as completely as ours, so \emph{high polar order is not a distinguishing feature}. Two things do differ. First, a chiral population rotates at the imposed rate, whereas ours rotates at a rate set by the competition between precession and rewriting. Second, our agents are spread more evenly, plausibly because a trail guides agents that are far behind its author, while direct alignment only acts within a small radius. The scalar-trail model condenses onto lines, which gives high nematic order; its polar order varies strongly between seeds, since a scalar trace does not say in which direction to follow it.
+
+\subsection{Order is stored in the environment}
+
+\begin{figure}[ht]
+\centering
+\begin{minipage}{0.54\linewidth}
+\begin{tikzpicture}\begin{axis}[xlabel={time since scrambling (s)},ylabel={overlap with unperturbed twin},xmin=0,xmax=11.5,ymin=-0.35,ymax=1.1,legend style={at={(0.98,0.70)},anchor=east}]
+\addplot[cA,thick,mark=*,mark size=1.3pt] table[x=t,y=overlap]{data/memory-silt.dat};\addlegendentry{this work}
+\addplot[cB,thick,dashed,mark=square*,mark options={solid},mark size=1.3pt,error bars/.cd,y dir=both,y explicit] table[x=t,y=overlap,y error=err]{data/memory-vicsek.dat};\addlegendentry{Vicsek type}
+\addplot[cC,thick,dotted,mark=triangle*,mark options={solid},mark size=1.6pt,error bars/.cd,y dir=both,y explicit] table[x=t,y=overlap,y error=err]{data/memory-chiral.dat};\addlegendentry{chiral Vicsek type}
+\end{axis}\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.42\linewidth}
+\caption{Recovery after all headings are randomized at $t=\SI{100}{\second}$. The overlap is the cosine of the angle between the mean direction of a perturbed run and that of an identical run left unperturbed ($n=16$).}
+\label{fig:memory}
+\end{minipage}
+\end{figure}
+
+The most direct test of environmental memory is to erase the agents' own. We ran pairs of simulations with identical seeds and, in one of each pair, replaced every heading by a uniformly random one at $t=\SI{100}{\second}$ (Figure~\ref{fig:memory}). In our model, $\Phi$ is back to $0.91$ after \SI{1.2}{\second}, and the new direction matches that of the unperturbed twin, with an overlap of $0.996\pm0.002$. It even follows the twin's rotation, with an overlap of $0.987\pm0.005$ after \SI{11}{\second}. The directly aligning models also reorder, though more slowly ($\Phi\approx0.85$ after \SI{11}{\second}), but in an essentially new direction: overlaps are then $0.17\pm0.16$ and $0.16\pm0.16$, compatible with zero.
+
+This recovery has a limit. The sand fades with a half-life of \SI{0.92}{\second}, so we expect it to fail if agents are kept disordered for several half-lives; we did not test this.
+
+\section{Interactive implementation}
+\label{sec:implementation}
+
+The model runs in a web browser in TypeScript, with WebGL~2 rendering. Simulation time advances in fixed steps of \SI{0.016}{\second} decoupled from the display rate, so the dynamics do not depend on the refresh rate. Users can change $\omega$, $\alpha$, $\lambda$ and $N$, stir the field, and add agents. On canvases larger than the reference size the domain grows while $N$ is kept, which lowers the density and hence $\kappa$. Statements in this paper therefore apply to the reference density.
+
+The simulation is also sonified. A chime sounds when an agent meets a sufficiently strong trail at more than $0.9$~rad from its heading; further encounters within a short distance and time are grouped with the first, so that a stream crossing another is heard once. Chimes are thus tied to the crossings through which streams merge.
+
+\section{Discussion and limitations}
+
+Making the medium an active participant has two main consequences. The rotation of the flow becomes an emergent quantity, set by how quickly agents overwrite the sand relative to how quickly it turns, and the direction of the flow outlives the loss of the agents' own headings.
+
+Several limitations should be kept in mind. The mean-field theory assumes uniform density and fails where agents cluster. Most results are for one small, periodic domain; the arrest of rotation shows how strongly such a domain can shape the outcome, and the behavior of large systems remains open. The baselines are simplified and, apart from the noise and parameter sweeps of our own model, each was run at a single parameter set, so Table~\ref{tab:quant} compares typical states and not whole phase diagrams. In particular, larger chiral systems are known to form microflocks~\cite{liebchen2017} that our small runs do not show. Finally, the model is not calibrated against any biological or physical system.
+
+Natural next steps are finite-size scaling of the noise-driven loss of order, a hydrodynamic theory that couples density to the memory field and could describe the fronts, and media whose precession rate varies in space.
+
+\section{Conclusion}
+
+We described a model in which agents coordinate only through a vector field that fades and precesses. A mean-field theory without fitted parameters predicts the rotation rate of the ordered state to within about $5\%$ at moderate precession, and simulations delimit where it breaks down. Compared with directly aligning agents, the model reaches similar order but keeps it in the environment, which lets the population recover its direction after every agent has lost its own.
+
+\section*{Code availability}
+The interactive simulation and the code, data and scripts for all experiments (directory \texttt{paper/}) are part of the project repository, \url{https://github.com/Nauja/chronosilt}.
+
+\section*{Use of AI tools}
+A generative AI assistant (Claude, Anthropic) was used to write the simulation port and analysis scripts, run the experiments, derive the mean-field results, search the literature and draft the text. The author is responsible for the content.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+\end{document}
