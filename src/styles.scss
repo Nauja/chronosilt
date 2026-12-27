@@ -37,3 +37,13 @@ html,body,#root{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
 @media(max-width:767.98px){.sim-navbar .status>.audio-toggle,.sim-navbar .status>.fullscreen-toggle{display:none!important}.canvas-audio-toggle{position:absolute;z-index:3;top:10px;right:56px;display:inline-flex!important;width:38px;height:38px;padding:0!important;border:0!important;border-radius:50%!important;background:rgba(9,13,22,.55)!important;color:#fff!important;backdrop-filter:blur(5px);box-shadow:0 2px 12px rgba(0,0,0,.24)}.canvas-audio-toggle:hover,.canvas-audio-toggle:focus{background:rgba(20,27,40,.82)!important;color:#fff!important}.canvas-fullscreen-toggle{display:inline-flex!important;position:absolute;z-index:3;top:10px;right:10px;width:38px;height:38px;border:0!important;border-radius:50%!important;background:rgba(9,13,22,.55)!important;color:#fff!important;backdrop-filter:blur(5px);box-shadow:0 2px 12px rgba(0,0,0,.24)}}
 .canvas-stage:fullscreen .canvas-audio-toggle,.canvas-stage:fullscreen .canvas-fullscreen-toggle{display:none!important}
 .setting-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.setting-label-row .form-label{margin:0}.setting-help{display:inline-flex;flex:0 0 19px;align-items:center;justify-content:center;width:19px;height:19px;padding:0;border:1px solid #39465b;border-radius:50%;background:#141c29;color:#aab7ca;font-size:12px;font-weight:650;line-height:1;cursor:help}.setting-help:hover,.setting-help:focus-visible{border-color:#d5a43a;color:#f5d276;outline:0}.setting-tooltip .tooltip-inner{max-width:250px;padding:9px 11px;background:#1a2332;color:#e5ebf4;border:1px solid #354258;border-radius:6px;box-shadow:0 5px 20px rgba(0,0,0,.35);font-size:12px;line-height:1.45;text-align:left}.setting-tooltip .tooltip-arrow::before{border-top-color:#354258}
+
+/* Keep small sidebar annotations readable against the dark settings panel. */
+.sidebar .range-labels{color:#8995a8}
+.sidebar .equation{color:#8490a2}
+.sidebar .equation b{color:#78859a}
+.sidebar .section-label span{color:#8a96a9}
+.sidebar .setting-label-row{min-height:28px}
+.sidebar .setting-help{flex-basis:24px;width:24px;height:24px}
+.sidebar .form-range{height:32px;min-height:32px;padding:4px 0}
+.sidebar .slider-control,.sidebar .brush-size-control{margin-bottom:0}
