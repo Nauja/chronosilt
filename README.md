@@ -1,7 +1,7 @@
 # Chrono Silt
 
 <p align="center">
-  <img src="public/preview.png" alt="Chrono Silt simulation screenshot">
+  <img src="public/social-preview.png" alt="Chrono Silt: the title over a screenshot of the simulation">
 </p>
 <p align="center">
   <strong><a href="https://nauja.github.io/chronosilt/">▶ Try the demo</a> · <a href="https://nauja.github.io/chronosilt/research-paper.pdf">📄 Read the paper</a></strong>
