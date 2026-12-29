@@ -360,7 +360,7 @@ impl View {
 }
 
 #[derive(Clone, Copy)]
-struct Color(u8, u8, u8);
+pub(crate) struct Color(pub u8, pub u8, pub u8);
 
 impl Color {
     fn pack(self) -> u32 {
@@ -452,7 +452,7 @@ impl<'a> Canvas<'a> {
 }
 
 /// Mixes a color into a pixel.
-fn blend(pixel: &mut u32, color: Color, opacity: f32) {
+pub(crate) fn blend(pixel: &mut u32, color: Color, opacity: f32) {
     let alpha = (opacity * 256.0) as u32;
     // Red and blue are far enough apart to be computed together.
     let mix = |mask: u32| ((*pixel & mask) * (256 - alpha) + (color.pack() & mask) * alpha) >> 8 & mask;

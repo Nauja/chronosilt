@@ -149,14 +149,19 @@ impl<'a> Mixer<'a> {
     /// Plays a chime for an event at (x, y) from 0 to 1, louder with strength (0 to 1).
     /// Returns whether it was played.
     pub fn chime(&mut self, x: f64, y: f64, strength: f64) -> bool {
+        let zone = |v: f64, count: usize| ((v.clamp(0.0, 1.0) * count as f64) as usize).min(count - 1);
+        self.note(CHORD[zone(y, 2) * 4 + zone(x, 4)], x, strength)
+    }
+
+    /// Plays a chime this many semitones above the recording (up to 24), from the left (x = 0) to the right (1).
+    /// Returns whether it was played.
+    pub fn note(&mut self, semitones: u8, x: f64, strength: f64) -> bool {
         if !self.playing || self.chimes.len() >= MAX_CHIMES {
             return false;
         }
-        let zone = |v: f64, count: usize| ((v.clamp(0.0, 1.0) * count as f64) as usize).min(count - 1);
-        let semitones = CHORD[zone(y, 2) * 4 + zone(x, 4)];
         self.chimes.push(Chime {
             position: CHIME_START * Chime::ONE,
-            speed: (libm::exp2f(semitones as f32 / 12.0) * Chime::ONE as f32 + 0.5) as u32,
+            speed: (libm::exp2f(semitones.min(24) as f32 / 12.0) * Chime::ONE as f32 + 0.5) as u32,
             age: 0,
             level: Chime::QUIET,
             loudest: 0.06 + 0.16 * libm::sqrt(strength.clamp(0.0, 1.0)) as f32,

@@ -6,7 +6,7 @@ use crate::log;
 use alloc::vec::Vec;
 use chronosilt_core::sound::{MAX_CHIMES, Mixer, Samples, wav};
 use chronosilt_core::{Agent, Clock, Collisions, MAX_AGENTS, Preset, Simulation, Tool};
-use chronosilt_pi2b::intro::{self, WRITERS};
+use chronosilt_pi2b::intro::{self, Title, WRITERS};
 use chronosilt_pi2b::panel::{Caption, Panel};
 use chronosilt_pi2b::render::{Renderer, SCREEN_HEIGHT, SCREEN_WIDTH, WORLD, ZOOM};
 use chronosilt_pi2b::touch::{Reading, Tracker};
@@ -55,12 +55,42 @@ extern "C" fn main() -> ! {
         glow: website.glow * SPEED,
     };
     let renderer = Renderer::new();
-    play_intro(&renderer, &mut simulation, &mut display);
+    let mut audio = Audio::new();
+    play_intro(&renderer, &mut simulation, &mut display, &mut audio);
     simulation.reset(PRESET, AGENTS);
-    run(&renderer, &mut simulation, &mut display)
+    run(&renderer, &mut simulation, &mut display, &mut audio)
 }
 
-fn play_intro(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) {
+struct Audio {
+    mixer: Mixer<'static>,
+    output: Option<sound::Output>,
+}
+
+impl Audio {
+    fn new() -> Self {
+        let samples = |file| wav(file).expect("unknown sound format");
+        let samples = Samples { drone: samples(&DRONE.0), chime: samples(&CHIME.0), wind: samples(&WIND.0) };
+        let mut mixer = Mixer::new(samples);
+        mixer.set_playing(SOUND);
+        let output = sound::Output::new();
+        if output.is_none() {
+            log!("no sound");
+        }
+        Self { mixer, output }
+    }
+
+    /// Computes the sound that follows. Has to be called for each frame.
+    fn play(&mut self) {
+        if let Some(output) = &mut self.output {
+            output.fill(|frames| self.mixer.render(frames));
+        }
+    }
+}
+
+fn play_intro(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display, audio: &mut Audio) {
+    // The sound takes 50 ms to come out, and the picture about 20.
+    const LEAD: f64 = 0.03;
+    let mut played = 0.0;
     let mut writers = [Agent::new(0.0, 0.0, 0.0); WRITERS];
     let start = micros();
     loop {
@@ -68,23 +98,24 @@ fn play_intro(renderer: &Renderer, simulation: &mut Simulation, display: &mut Di
         if t >= intro::DURATION {
             return;
         }
+        for note in intro::notes(played, t + LEAD) {
+            for &pitch in note.pitches {
+                audio.mixer.note(pitch, note.x(), 1.0);
+            }
+        }
+        played = t + LEAD;
         intro::draw(t, &mut simulation.field, &mut writers);
-        cores::draw(renderer, (&simulation.field, &writers), Overlay::default(), display, || ());
+        let overlay = Overlay { title: Some(Title { time: t }), ..Overlay::default() };
+        cores::draw(renderer, (&simulation.field, &writers), overlay, display, || audio.play());
         display.show();
     }
 }
 
 /// The web version's animation loop: fixed steps driven by real time, then one drawing.
-fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) -> ! {
+fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display, audio: &mut Audio) -> ! {
     let mut finger = Tracker::new();
     let mut panel = Panel::new(PRESET, AGENTS);
     panel.sound = SOUND;
-    let samples = |file| wav(file).expect("unknown sound format");
-    let mut mixer = Mixer::new(Samples { drone: samples(&DRONE.0), chime: samples(&CHIME.0), wind: samples(&WIND.0) });
-    let mut output = sound::Output::new();
-    if output.is_none() {
-        log!("no sound");
-    }
     let mut ringing = Vec::with_capacity(MAX_CHIMES);
     let mut field = simulation.field.clone();
     let mut agents = Vec::with_capacity(MAX_AGENTS);
@@ -138,14 +169,14 @@ fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) 
             if let Some(speed) = speed {
                 (brush_x, brush_time) = (x / WORLD.width, now);
                 if simulation.settings.tool == Tool::Stir {
-                    mixer.brush(speed, brush_x);
+                    audio.mixer.brush(speed, brush_x);
                 }
             }
         } else if before.is_some() {
             simulation.pointer_up();
-            mixer.brush(0.0, brush_x);
+            audio.mixer.brush(0.0, brush_x);
         }
-        mixer.set_playing(panel.sound && !panel.paused);
+        audio.mixer.set_playing(panel.sound && !panel.paused);
 
         let steps = if panel.paused {
             clock.reset();
@@ -154,7 +185,7 @@ fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) 
             clock.advance(elapsed * SPEED)
         };
         let view = panel.view(&simulation.settings);
-        let overlay = Overlay { panel: view.as_ref(), caption: caption.as_ref() };
+        let overlay = Overlay { panel: view.as_ref(), caption: caption.as_ref(), title: None };
         // The other cores draw a copy, so that this one can already compute the next frame.
         field.copy_from_slice(&simulation.field);
         agents.clone_from(&simulation.agents);
@@ -163,7 +194,7 @@ fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) 
                 // Agents glow when their collision plays a chime.
                 ringing.clear();
                 for hit in simulation.step() {
-                    if mixer.chime(hit.x / WORLD.width, hit.y / WORLD.height, hit.strength) {
+                    if audio.mixer.chime(hit.x / WORLD.width, hit.y / WORLD.height, hit.strength) {
                         ringing.push(hit.agent);
                     }
                 }
@@ -172,11 +203,9 @@ fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) 
                 }
             }
             if frames % 6 == 0 {
-                mixer.update(&simulation.measure());
+                audio.mixer.update(&simulation.measure());
             }
-            if let Some(output) = &mut output {
-                output.fill(|frames| mixer.render(frames));
-            }
+            audio.play();
             touch::read()
         });
         let duration = micros().wrapping_sub(now);

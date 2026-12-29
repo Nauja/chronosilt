@@ -2,6 +2,7 @@
 
 use super::{barrier, display::Display, wait_for};
 use chronosilt_core::Agent;
+use chronosilt_pi2b::intro::Title;
 use chronosilt_pi2b::panel::{Caption, View};
 use chronosilt_pi2b::render::{Renderer, TILE_HEIGHT, TILE_WIDTH, TILES, Tile};
 use core::arch::asm;
@@ -16,6 +17,7 @@ struct Frame {
     agents: *const [Agent],
     panel: Option<*const View>,
     caption: Option<*const Caption>,
+    title: Option<Title>,
     display: *const Display,
 }
 
@@ -53,6 +55,7 @@ pub fn start() -> bool {
 pub struct Overlay<'a> {
     pub panel: Option<&'a View>,
     pub caption: Option<&'a Caption>,
+    pub title: Option<Title>,
 }
 
 /// Draws a frame into the hidden buffer of the display, using all cores. This one first does something else
@@ -73,6 +76,7 @@ pub fn draw<T>(
             agents,
             panel: overlay.panel.map(|panel| panel as *const View),
             caption: overlay.caption.map(|caption| caption as *const Caption),
+            title: overlay.title,
             display,
         })
     };
@@ -125,6 +129,9 @@ fn draw_tiles() {
         }
         if let Some(panel) = panel {
             panel.draw_tile(index, &mut tile);
+        }
+        if let Some(title) = frame.title {
+            title.draw_tile(index, &mut tile);
         }
         if let Some(caption) = caption {
             caption.draw_tile(index, &mut tile);

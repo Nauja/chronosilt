@@ -1,6 +1,6 @@
 # chronosilt-pi2b
 
-[Chrono Silt](https://nauja.github.io/chronosilt/) as a firmware for the Raspberry Pi 2B: no operating system, just the simulation in fullscreen on the [Waveshare 5inch HDMI LCD](https://www.waveshare.com/wiki/5inch_HDMI_LCD) (800×480, XPT2046 touch controller). It starts with a short animation that writes the name in the sand, then runs the default preset. Touch the screen to stir, and swipe from its right edge for the settings. Sound comes out of the headphone jack of the Raspberry Pi.
+[Chrono Silt](https://nauja.github.io/chronosilt/) as a firmware for the Raspberry Pi 2B: no operating system, just the simulation in fullscreen on the [Waveshare 5inch HDMI LCD](https://www.waveshare.com/wiki/5inch_HDMI_LCD) (800×480, XPT2046 touch controller). It starts with a short animation and jingle that write the name in the sand, then runs the default preset. Touch the screen to stir, and swipe from its right edge for the settings. Sound comes out of the headphone jack of the Raspberry Pi.
 
 ## Install
 
@@ -19,6 +19,7 @@ For the sound, plug headphones or a speaker with its own power into the 3.5 mm j
 - **Simulation:** the same code, in [`crates/core`](../core), with the website's default settings. Because of the zoom (below), the world is 4 times smaller in area, for the same number of agents.
 - **Rendering:** the shaders are evaluated on the processor, on all four cores. Without the zoom, compared with Chrome on an Intel GPU, 99.6% of the pixels are within 1/255, and the others within 8/255 except for a few pixels of the wakes, which can land one pixel away.
 - **Zoom:** everything is drawn twice as big as on the website, to suit a small screen.
+- **Title:** the boot animation ends on the title of the website, from an image of it in `src/title.pgm`.
 - **Sound:** the same recordings and filters, in [`crates/core/src/sound.rs`](../core/src/sound.rs). Compared with a recording of the website in Chrome, the chord and the chimes differ by less than 1%. The jack itself adds some noise. Agents glow when they play a chime, as on the website. Chimes also ring for weaker trails: in a smaller world, agents soon all go the same way, and there would be almost none.
 
 When the shaders of the website change (`src/webglRenderer.ts` at the root of the repository), `src/render.rs` has to follow. When its sound changes (`src/sandAudio.ts`), so does `crates/core/src/sound.rs`.
