@@ -1,7 +1,7 @@
 //! The Chrono Silt simulation: agents that write their direction in sand that rotates and fades.
 //!
 //! The website (`crates/web`) and the Raspberry Pi firmware (`crates/pi2b`) both run this code, and add
-//! their own drawing, input and sound.
+//! their own drawing and input. The firmware also uses `sound`; the website has the Web Audio of browsers.
 #![no_std]
 
 extern crate alloc;
@@ -10,11 +10,12 @@ pub mod math;
 mod metrics;
 mod rng;
 mod sim;
+pub mod sound;
 mod viewport;
 
 pub use metrics::Metrics;
 pub use rng::Rng;
-pub use sim::{Agent, Hit, MAX_AGENTS, Preset, Settings, Simulation, Tool};
+pub use sim::{Agent, Collisions, Hit, MAX_AGENTS, Preset, Settings, Simulation, Tool};
 pub use viewport::Viewport;
 
 /// Runs the examples of the README as tests.

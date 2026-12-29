@@ -2,7 +2,7 @@
 
 The simulation behind [Chrono Silt](https://nauja.github.io/chronosilt/): hundreds of agents that move together without ever seeing each other. Each one leaves its direction of travel in the sand and follows the directions it finds there, while every trace slowly rotates and fades.
 
-This crate has no drawing, input or sound: it gives you the agents and the sand, and you decide what to do with them. It is `no_std` and only needs an allocator, so it runs in browsers and on bare metal.
+This crate has no drawing or input: it gives you the agents and the sand, and you decide what to do with them. It is `no_std` and only needs an allocator, so it runs in browsers and on bare metal.
 
 ## Example
 
@@ -37,6 +37,7 @@ let _sand: &[f32] = &simulation.field; // x and y of each cell, row by row
 | `Viewport` | Size of the world and of its grid, from the size of the screen |
 | `Clock` | Runs fixed steps from real time, whatever the frame rate |
 | `Metrics` | Energy, directions and curl of the sand, for example to play it as sound |
+| `sound::Mixer` | The sound of the website, from its recordings: an ambient chord that follows the sand, wind and chimes |
 
 ## Reproducible
 

@@ -1,25 +1,39 @@
 //! Start-up and main loop.
 
 use crate::board::cores::{self, Overlay};
-use crate::board::{display::Display, gpio, mailbox, micros, random_seed, touch, uart};
+use crate::board::{display::Display, gpio, mailbox, micros, random_seed, sound, touch, uart};
 use crate::log;
-use chronosilt_core::{Agent, Clock, Preset, Simulation};
+use alloc::vec::Vec;
+use chronosilt_core::sound::{MAX_CHIMES, Mixer, Samples, wav};
+use chronosilt_core::{Agent, Clock, Collisions, MAX_AGENTS, Preset, Simulation, Tool};
 use chronosilt_pi2b::intro::{self, WRITERS};
 use chronosilt_pi2b::panel::{Caption, Panel};
-use chronosilt_pi2b::render::{Renderer, SCREEN_HEIGHT, SCREEN_WIDTH, WORLD};
+use chronosilt_pi2b::render::{Renderer, SCREEN_HEIGHT, SCREEN_WIDTH, WORLD, ZOOM};
 use chronosilt_pi2b::touch::{Reading, Tracker};
 
 // The settings at startup. The panel on the screen can change them.
 
 /// Starting layout.
 const PRESET: Preset = Preset::SpontaneousWhirlpools;
-/// Number of agents. The website has 350 by default, but in a world 4 times larger.
-const AGENTS: usize = 100;
+/// Number of agents: the default of the website, in a world 4 times smaller.
+const AGENTS: usize = 350;
 /// Radius of the stir brush, in cells of 11 pixels: large enough to be seen around a finger.
 const BRUSH: i32 = 6;
 /// How fast time goes: 1 is the speed of the website, 0.5 is half of it. The zoom makes everything look
 /// `ZOOM` times faster on the screen.
 const SPEED: f64 = 0.5;
+/// Whether the sound is on.
+const SOUND: bool = true;
+/// The weakest trail that plays a chime when an agent runs into it, from 0 to 1. The website has 0.25, but here
+/// all agents soon go the same way, because the world is smaller, and only cross trails that faded.
+const CHIME_STRENGTH: f64 = 0.1;
+
+/// The recordings, at an address that suits 16-bit numbers.
+#[repr(align(4))]
+struct Aligned<T: ?Sized>(T);
+static DRONE: &Aligned<[u8]> = &Aligned(*include_bytes!("../sounds/drone.wav"));
+static CHIME: &Aligned<[u8]> = &Aligned(*include_bytes!("../sounds/chime.wav"));
+static WIND: &Aligned<[u8]> = &Aligned(*include_bytes!("../sounds/wind.wav"));
 
 #[unsafe(no_mangle)]
 extern "C" fn main() -> ! {
@@ -32,6 +46,14 @@ extern "C" fn main() -> ! {
 
     let mut simulation = Simulation::new(WORLD, random_seed());
     simulation.settings.brush = BRUSH;
+    let website = Collisions::default();
+    simulation.settings.collisions = Collisions {
+        strength: CHIME_STRENGTH,
+        // The same distance on the screen and the same time for the ear as on the website.
+        radius: website.radius / ZOOM as f64,
+        quiet: website.quiet * SPEED,
+        glow: website.glow * SPEED,
+    };
     let renderer = Renderer::new();
     play_intro(&renderer, &mut simulation, &mut display);
     simulation.reset(PRESET, AGENTS);
@@ -56,6 +78,18 @@ fn play_intro(renderer: &Renderer, simulation: &mut Simulation, display: &mut Di
 fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) -> ! {
     let mut finger = Tracker::new();
     let mut panel = Panel::new(PRESET, AGENTS);
+    panel.sound = SOUND;
+    let samples = |file| wav(file).expect("unknown sound format");
+    let mut mixer = Mixer::new(Samples { drone: samples(&DRONE.0), chime: samples(&CHIME.0), wind: samples(&WIND.0) });
+    let mut output = sound::Output::new();
+    if output.is_none() {
+        log!("no sound");
+    }
+    let mut ringing = Vec::with_capacity(MAX_CHIMES);
+    let mut field = simulation.field.clone();
+    let mut agents = Vec::with_capacity(MAX_AGENTS);
+    // Position and time of the last move of the finger.
+    let (mut brush_x, mut brush_time) = (0.0, 0);
     let mut reading = Reading::default();
     let mut caption = None;
     let mut position = None;
@@ -92,27 +126,59 @@ fn run(renderer: &Renderer, simulation: &mut Simulation, display: &mut Display) 
         if let Some((x, y)) = position {
             let x = x / SCREEN_WIDTH as f64 * WORLD.width;
             let y = y / SCREEN_HEIGHT as f64 * WORLD.height;
-            if before.is_none() {
+            let speed = if before.is_none() {
                 simulation.pointer_down(x, y);
+                Some(0.0)
             } else if before != position {
-                simulation.pointer_move(x, y);
+                let seconds = now.wrapping_sub(brush_time) as f64 / 1e6;
+                Some(simulation.pointer_move(x, y) / seconds.max(0.008))
+            } else {
+                None
+            };
+            if let Some(speed) = speed {
+                (brush_x, brush_time) = (x / WORLD.width, now);
+                if simulation.settings.tool == Tool::Stir {
+                    mixer.brush(speed, brush_x);
+                }
             }
-        } else {
+        } else if before.is_some() {
             simulation.pointer_up();
+            mixer.brush(0.0, brush_x);
         }
+        mixer.set_playing(panel.sound && !panel.paused);
 
-        if panel.paused {
+        let steps = if panel.paused {
             clock.reset();
+            0
         } else {
-            for _ in 0..clock.advance(elapsed * SPEED) {
-                simulation.step();
-            }
-        }
+            clock.advance(elapsed * SPEED)
+        };
         let view = panel.view(&simulation.settings);
         let overlay = Overlay { panel: view.as_ref(), caption: caption.as_ref() };
-        let scene = (&simulation.field[..], &simulation.agents[..]);
-        // Reading the screen is slow, but keeps only this core waiting.
-        reading = cores::draw(renderer, scene, overlay, display, touch::read);
+        // The other cores draw a copy, so that this one can already compute the next frame.
+        field.copy_from_slice(&simulation.field);
+        agents.clone_from(&simulation.agents);
+        reading = cores::draw(renderer, (&field, &agents), overlay, display, || {
+            for _ in 0..steps {
+                // Agents glow when their collision plays a chime.
+                ringing.clear();
+                for hit in simulation.step() {
+                    if mixer.chime(hit.x / WORLD.width, hit.y / WORLD.height, hit.strength) {
+                        ringing.push(hit.agent);
+                    }
+                }
+                for &agent in &ringing {
+                    simulation.agents[agent].glow = 1.0;
+                }
+            }
+            if frames % 6 == 0 {
+                mixer.update(&simulation.measure());
+            }
+            if let Some(output) = &mut output {
+                output.fill(|frames| mixer.render(frames));
+            }
+            touch::read()
+        });
         let duration = micros().wrapping_sub(now);
         busy += duration;
         fps_busy += duration;

@@ -100,7 +100,7 @@ pub extern "C" fn set_agent_count(count: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn configure(omega: f64, alpha: f64, decay: f64, tool: u32, brush: i32) {
     let tool = if tool == 1 { Tool::Spawn } else { Tool::Stir };
-    with(|s| s.simulation.settings = Settings { omega, alpha, decay, tool, brush });
+    with(|s| s.simulation.settings = Settings { omega, alpha, decay, tool, brush, ..Settings::default() });
 }
 
 /// Adds the seconds elapsed since the last frame, and returns how many times to call `step`.

@@ -48,6 +48,7 @@ const MUTED: Color = Color(141, 154, 177);
 enum Button {
     Preset(Preset),
     Tool(Tool),
+    Sound,
     Pause,
     Reset,
     Clear,
@@ -56,7 +57,7 @@ enum Button {
 const ROWS: [&[(Button, &str)]; 4] = [
     &[(Button::Preset(Preset::SpontaneousWhirlpools), "Whirlpools"), (Button::Preset(Preset::BraidedHighway), "Highway")],
     &[(Button::Preset(Preset::TwinVortices), "Vortices"), (Button::Preset(Preset::RadialBurst), "Burst")],
-    &[(Button::Tool(Tool::Stir), "Stir"), (Button::Tool(Tool::Spawn), "Spawn")],
+    &[(Button::Tool(Tool::Stir), "Stir"), (Button::Tool(Tool::Spawn), "Spawn"), (Button::Sound, "Sound")],
     &[(Button::Pause, "Pause"), (Button::Reset, "Reset"), (Button::Clear, "Clear")],
 ];
 
@@ -73,7 +74,7 @@ const SLIDERS: [Slider; 5] = [
     Slider { label: "Trail rotation", min: -1.5, max: 1.5, step: 0.05 },
     Slider { label: "Steering strength", min: 0.5, max: 10.0, step: 0.25 },
     Slider { label: "Memory decay", min: 0.95, max: 0.998, step: 0.001 },
-    Slider { label: "Agent count", min: 25.0, max: 400.0, step: 25.0 },
+    Slider { label: "Agent count", min: 25.0, max: 800.0, step: 25.0 },
 ];
 
 /// What the finger is doing.
@@ -91,6 +92,8 @@ enum Touch {
 pub struct Panel {
     /// Whether the simulation is paused.
     pub paused: bool,
+    /// Whether the sound is on.
+    pub sound: bool,
     preset: Preset,
     /// The number of agents.
     agents: usize,
@@ -112,6 +115,7 @@ impl Panel {
     pub const fn new(preset: Preset, agents: usize) -> Self {
         Self {
             paused: false,
+            sound: true,
             preset,
             agents,
             open: false,
@@ -215,6 +219,7 @@ impl Panel {
                 simulation.reset(preset, self.agents);
             }
             Button::Tool(tool) => simulation.settings.tool = tool,
+            Button::Sound => self.sound = !self.sound,
             Button::Pause => self.paused = !self.paused,
             Button::Reset => simulation.reset(self.preset, self.agents),
             Button::Clear => simulation.clear_sand(),
@@ -247,7 +252,7 @@ impl Panel {
         if left >= SCREEN_WIDTH as i32 {
             return None;
         }
-        let Settings { omega, alpha, decay, tool, brush } = *settings;
+        let Settings { omega, alpha, decay, tool, brush, .. } = *settings;
         let mut labels = [Label::default(); SLIDERS.len()];
         // A label is long enough for all values in range; a longer one would only be cut.
         let _ = write!(labels[0], "{brush}");
@@ -268,6 +273,7 @@ impl Panel {
             preset: self.preset,
             tool,
             paused: self.paused,
+            sound: self.sound,
             pressed: match self.touch {
                 Touch::Button(button, _) if self.button_at(self.finger) == Some(button) => Some(button),
                 _ => None,
@@ -297,6 +303,7 @@ pub struct View {
     preset: Preset,
     tool: Tool,
     paused: bool,
+    sound: bool,
     pressed: Option<Button>,
 }
 
@@ -321,6 +328,7 @@ impl View {
             let selected = match button {
                 Button::Preset(preset) => preset == self.preset,
                 Button::Tool(tool) => tool == self.tool,
+                Button::Sound => self.sound,
                 Button::Pause => self.paused,
                 Button::Reset | Button::Clear => false,
             };
@@ -628,7 +636,7 @@ mod tests {
         }
         let Settings { omega, alpha, decay, brush, .. } = s.simulation.settings;
         assert_eq!((brush, omega, alpha, decay), (12, 1.5, 10.0, 0.998));
-        assert_eq!(s.simulation.agents.len(), 400);
+        assert_eq!(s.simulation.agents.len(), 800);
         for i in 0..5 {
             s.drag((650.0, row(i)), (506.0, row(i)), 5);
         }

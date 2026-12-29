@@ -15,15 +15,8 @@ const SIGMA: f64 = 0.15;
 /// Steering-rate cap (rad/s): keeps the turning radius V0 / MAX_TURN at 2.5 grid cells or more.
 const MAX_TURN: f64 = 0.4 * 90.0 * V0;
 
-/// An agent collides when it meets a trail of at least HIT_STRENGTH at more than HIT_ANGLE radians.
-const HIT_STRENGTH: f64 = 0.25;
+/// An agent collides when it meets a trail at more than this angle, in radians.
 const HIT_ANGLE: f64 = 0.9;
-/// Hits within COLLISION_RADIUS of a collision that is still going (last hit under COLLISION_QUIET seconds
-/// ago) belong to it and are not reported.
-const COLLISION_RADIUS: f64 = 0.15;
-const COLLISION_QUIET: f64 = 0.6;
-/// A glowing agent fades over this many seconds (about the length of a chime).
-const GLOW_SECONDS: f64 = 1.2;
 
 /// Most agents there can be.
 pub const MAX_AGENTS: usize = 900;
@@ -48,6 +41,25 @@ pub enum Tool {
     Spawn,
 }
 
+/// Which collisions are reported. This has no effect on how agents move.
+#[derive(Clone, Copy, Debug)]
+pub struct Collisions {
+    /// The weakest trail that an agent can run into, from 0 to 1.
+    pub strength: f64,
+    /// Hits this close to a collision that is still going belong to it, and are not reported.
+    pub radius: f64,
+    /// A collision ends after this many seconds without a hit.
+    pub quiet: f64,
+    /// A glowing agent fades over this many seconds: about the length of a chime.
+    pub glow: f64,
+}
+
+impl Default for Collisions {
+    fn default() -> Self {
+        Self { strength: 0.25, radius: 0.15, quiet: 0.6, glow: 1.2 }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     /// Trail rotation, in rad/s.
@@ -59,11 +71,12 @@ pub struct Settings {
     pub tool: Tool,
     /// Radius of the stir brush, in cells.
     pub brush: i32,
+    pub collisions: Collisions,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { omega: 0.55, alpha: 4.5, decay: 0.988, tool: Tool::Stir, brush: 5 }
+        Self { omega: 0.55, alpha: 4.5, decay: 0.988, tool: Tool::Stir, brush: 5, collisions: Collisions::default() }
     }
 }
 
@@ -258,18 +271,18 @@ impl Simulation {
     pub fn step(&mut self) -> &[Hit] {
         let v = self.viewport;
         let (cols, rows) = (v.cols, v.rows);
-        let Settings { omega, alpha, decay, .. } = self.settings;
+        let Settings { omega, alpha, decay, collisions, .. } = self.settings;
         let f = &mut self.field[..];
         let noise_scale = SIGMA * sqrt(DT);
 
         self.time += DT;
         let now = self.time;
-        self.collisions.retain(|c| now - c.last < COLLISION_QUIET);
+        self.collisions.retain(|c| now - c.last < collisions.quiet);
         self.hits.clear();
 
         // Agents update simultaneously: all of them read the same field, and deposits are only applied after this loop.
         for (index, a) in self.agents.iter_mut().enumerate() {
-            a.glow = f64::max(0.0, a.glow - DT / GLOW_SECONDS);
+            a.glow = f64::max(0.0, a.glow - DT / collisions.glow);
             let (hx, hy) = (libm::cos(a.psi), libm::sin(a.psi));
             let (px, py) = (wrap(a.x + LOOK * hx, v.width), wrap(a.y + LOOK * hy, v.height));
             let (gx, gy) = (px / v.width * cols as f64 - 0.5, py / v.height * rows as f64 - 0.5);
@@ -295,10 +308,10 @@ impl Simulation {
                 let dp = libm::atan2(hx * sy - hy * sx, hx * sx + hy * sy);
                 a.psi += (alpha * mag * dp).clamp(-MAX_TURN, MAX_TURN) * DT + noise;
                 let angle = dp.abs();
-                if mag > HIT_STRENGTH && angle > HIT_ANGLE {
+                if mag > collisions.strength && angle > HIT_ANGLE {
                     if !a.colliding {
                         a.colliding = true;
-                        if is_new_collision(&mut self.collisions, a.x, a.y, now, &v) {
+                        if is_new_collision(&mut self.collisions, collisions.radius, (a.x, a.y), now, &v) {
                             self.hits.push(Hit { agent: index, x: a.x, y: a.y, strength: mag * angle / PI });
                         }
                     }
@@ -439,11 +452,11 @@ impl Simulation {
 }
 
 /// Adds a hit to the collisions around it that are still going, or starts a new one.
-fn is_new_collision(collisions: &mut Vec<Collision>, x: f64, y: f64, now: f64, v: &Viewport) -> bool {
+fn is_new_collision(collisions: &mut Vec<Collision>, radius: f64, (x, y): (f64, f64), now: f64, v: &Viewport) -> bool {
     let mut known = false;
     for c in collisions.iter_mut() {
         let (dx, dy) = ((x - c.x).abs(), (y - c.y).abs());
-        if hypot(f64::min(dx, v.width - dx), f64::min(dy, v.height - dy)) < COLLISION_RADIUS {
+        if hypot(f64::min(dx, v.width - dx), f64::min(dy, v.height - dy)) < radius {
             c.last = now;
             known = true;
         }

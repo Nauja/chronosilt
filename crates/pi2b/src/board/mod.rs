@@ -5,6 +5,7 @@ pub mod display;
 pub mod gpio;
 mod heap;
 pub mod mailbox;
+pub mod sound;
 pub mod touch;
 pub mod uart;
 
