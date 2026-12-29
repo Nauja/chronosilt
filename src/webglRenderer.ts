@@ -1,9 +1,6 @@
-const GRID = 90;
-const MAX_AGENTS = 1600;
+import type { Simulation } from './simulation';
 
-export type RenderBounds = { width: number; height: number; cols: number; rows: number };
-type RenderAgent = { x: number; y: number; glow?: number; trail: [number, number][] };
-
+// The Raspberry Pi firmware has its own version of these shaders, in crates/pi2b/src/render.rs: keep it in step.
 const cellVertex = `#version 300 es
 precision highp float;
 precision highp int;
@@ -125,8 +122,6 @@ export class WebGLFieldRenderer {
   private fieldVao: WebGLVertexArrayObject;
   private lineVao: WebGLVertexArrayObject;
   private sparkVao: WebGLVertexArrayObject;
-  private lineData = new Float32Array(MAX_AGENTS * 4 * 4);
-  private sparkData = new Float32Array(MAX_AGENTS * 3);
   private pixelWidth = 0;
   private pixelHeight = 0;
   private gridCols = 0;
@@ -146,54 +141,35 @@ export class WebGLFieldRenderer {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, this.fieldTexture); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.lineVao = gl.createVertexArray()!; this.lineBuffer = gl.createBuffer()!;
-    gl.bindVertexArray(this.lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, 4 * MAX_AGENTS * 4 * 4, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(this.lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.sparkVao = gl.createVertexArray()!; this.sparkBuffer = gl.createBuffer()!;
-    gl.bindVertexArray(this.sparkVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkBuffer); gl.bufferData(gl.ARRAY_BUFFER, 3 * MAX_AGENTS * 4, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(this.sparkVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkBuffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
   }
 
-  resize(): RenderBounds {
-    const rect = this.canvas.getBoundingClientRect(), cssWidth = Math.max(1, rect.width), cssHeight = Math.max(1, rect.height), scale = Math.min(1, cssWidth / 700, cssHeight / 700);
-    const width = cssWidth / (700 * scale), height = cssHeight / (700 * scale);
-    const cols = Math.max(1, Math.round(width * GRID)), rows = Math.max(1, Math.round(height * GRID));
+  /** Matches the resolution of the canvas to its size on the page. */
+  resize() {
+    const rect = this.canvas.getBoundingClientRect(), cssWidth = Math.max(1, rect.width), cssHeight = Math.max(1, rect.height);
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5), pixelWidth = Math.max(1, Math.round(cssWidth * ratio)), pixelHeight = Math.max(1, Math.round(cssHeight * ratio));
     if (pixelWidth !== this.pixelWidth || pixelHeight !== this.pixelHeight) {
       this.pixelWidth = this.canvas.width = pixelWidth; this.pixelHeight = this.canvas.height = pixelHeight; this.gl.viewport(0, 0, pixelWidth, pixelHeight);
     }
-    return { width, height, cols, rows };
   }
 
-  draw(field: Float32Array, agents: RenderAgent[], bounds: RenderBounds) {
-    const gl = this.gl;
-    if (bounds.cols !== this.gridCols || bounds.rows !== this.gridRows) {
-      this.gridCols = bounds.cols; this.gridRows = bounds.rows;
+  draw(simulation: Simulation) {
+    const gl = this.gl, { cols, rows } = simulation;
+    if (cols !== this.gridCols || rows !== this.gridRows) {
+      this.gridCols = cols; this.gridRows = rows;
       gl.bindTexture(gl.TEXTURE_2D, this.fieldTexture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, this.gridCols, this.gridRows, 0, gl.RG, gl.FLOAT, new Float32Array(this.gridCols * this.gridRows * 2));
     }
     gl.clearColor(6 / 255, 8 / 255, 15 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.fieldTexture); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, bounds.cols, bounds.rows, gl.RG, gl.FLOAT, field);
-    gl.useProgram(this.fieldProgram); gl.uniform2i(gl.getUniformLocation(this.fieldProgram, 'u_grid'), bounds.cols, bounds.rows); gl.uniform1i(gl.getUniformLocation(this.fieldProgram, 'u_field'), 0);
-    gl.bindVertexArray(this.fieldVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, bounds.cols * bounds.rows);
-    let lineCount = 0, sparkCount = 0;
-    for (const agent of agents) {
-      const points = agent.trail;
-      for (let i = 1; i < points.length; i++) {
-        const a = points[i - 1], b = points[i];
-        if (Math.abs(a[0] - b[0]) > bounds.width * .5 || Math.abs(a[1] - b[1]) > bounds.height * .5) continue;
-        this.lineData[lineCount++] = a[0] / bounds.width * 2 - 1; this.lineData[lineCount++] = 1 - a[1] / bounds.height * 2;
-        this.lineData[lineCount++] = b[0] / bounds.width * 2 - 1; this.lineData[lineCount++] = 1 - b[1] / bounds.height * 2;
-      }
-      if (points.length) {
-        const last = points[points.length - 1];
-        if (Math.abs(last[0] - agent.x) <= bounds.width * .5 && Math.abs(last[1] - agent.y) <= bounds.height * .5) {
-          this.lineData[lineCount++] = last[0] / bounds.width * 2 - 1; this.lineData[lineCount++] = 1 - last[1] / bounds.height * 2;
-          this.lineData[lineCount++] = agent.x / bounds.width * 2 - 1; this.lineData[lineCount++] = 1 - agent.y / bounds.height * 2;
-        }
-      }
-      this.sparkData[sparkCount++] = agent.x / bounds.width * 2 - 1; this.sparkData[sparkCount++] = 1 - agent.y / bounds.height * 2; this.sparkData[sparkCount++] = agent.glow ?? 0;
-    }
-    if (lineCount) { gl.useProgram(this.lineProgram); gl.bindVertexArray(this.lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, this.lineData.subarray(0, lineCount), gl.DYNAMIC_DRAW); gl.lineWidth(Math.max(1, this.pixelWidth / 700 * 1.5)); gl.drawArrays(gl.LINES, 0, lineCount / 2); }
-    if (sparkCount) { gl.useProgram(this.sparkProgram); gl.uniform1f(gl.getUniformLocation(this.sparkProgram, 'u_pointSize'), Math.max(9, this.pixelWidth / 700 * 9)); gl.bindVertexArray(this.sparkVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkBuffer); gl.bufferData(gl.ARRAY_BUFFER, this.sparkData.subarray(0, sparkCount), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, sparkCount / 3); }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.fieldTexture); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RG, gl.FLOAT, simulation.field());
+    gl.useProgram(this.fieldProgram); gl.uniform2i(gl.getUniformLocation(this.fieldProgram, 'u_grid'), cols, rows); gl.uniform1i(gl.getUniformLocation(this.fieldProgram, 'u_field'), 0);
+    gl.bindVertexArray(this.fieldVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, cols * rows);
+    const { lines, sparks } = simulation.vertices();
+    if (lines.length) { gl.useProgram(this.lineProgram); gl.bindVertexArray(this.lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, lines, gl.DYNAMIC_DRAW); gl.lineWidth(Math.max(1, this.pixelWidth / 700 * 1.5)); gl.drawArrays(gl.LINES, 0, lines.length / 2); }
+    if (sparks.length) { gl.useProgram(this.sparkProgram); gl.uniform1f(gl.getUniformLocation(this.sparkProgram, 'u_pointSize'), Math.max(9, this.pixelWidth / 700 * 9)); gl.bindVertexArray(this.sparkVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkBuffer); gl.bufferData(gl.ARRAY_BUFFER, sparks, gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, sparks.length / 3); }
     gl.bindVertexArray(null);
   }
 }

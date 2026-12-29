@@ -1,0 +1,17 @@
+# Boot configuration for Chrono Silt on a Raspberry Pi 2B with the Waveshare 5inch HDMI LCD.
+
+kernel=kernel7.img
+arm_64bit=0
+disable_splash=1
+boot_delay=0
+
+# The screen's own mode, 800x480 at 60 Hz, even if it is not detected.
+hdmi_force_hotplug=1
+hdmi_group=2
+hdmi_mode=87
+hdmi_cvt=800 480 60 6 0 0 0
+hdmi_drive=1
+disable_overscan=1
+
+# Log messages on GPIO 14, at 115200 baud.
+enable_uart=1

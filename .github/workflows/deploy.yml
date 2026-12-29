@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Set up Rust, as rust-toolchain.toml asks
+        run: rustup toolchain install
       - name: Install dependencies
         run: npm ci
       - name: Build research paper

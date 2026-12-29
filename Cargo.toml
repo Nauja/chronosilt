@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+homepage = "https://nauja.github.io/chronosilt/"
+repository = "https://github.com/Nauja/chronosilt"
+# Change to true to publish on crates.io, with `cargo publish --workspace`.
+publish = false
+
+[workspace.dependencies]
+chronosilt-core = { path = "crates/core", version = "0.1.0" }
+dlmalloc = { version = "0.2.14", features = ["global"] }
+libm = "0.2.16"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# The website's WebAssembly module, without debugging names.
+[profile.web]
+inherits = "release"
+strip = true

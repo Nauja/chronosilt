@@ -63,7 +63,7 @@ The paper covers the theory, the measurements, the limitations and the full list
 | Control | Effect |
 |---|---|
 | Preset | Starting layout: whirlpools, braided highway, twin vortices or radial burst |
-| Stir / Spawn | Drag on the canvas to swirl the sand or add agents |
+| Stir / Spawn | Drag on the canvas to swirl the sand, or to add agents in place of the oldest ones |
 | Trail Rotation (ω) | Speed and direction in which the sand turns |
 | Steering Strength (α) | How strongly agents follow traces |
 | Memory Decay (λ) | How long traces last; higher values last longer |
@@ -73,12 +73,25 @@ The paper covers the theory, the measurements, the limitations and the full list
 
 ## Run locally
 
-You need [Node.js](https://nodejs.org/) (the deployment uses version 22).
+You need [Node.js](https://nodejs.org/) (the deployment uses version 22) and [Rust](https://rustup.rs/).
 
 ```sh
 npm install
 npm run dev
 ```
+
+The simulation is written in Rust and runs in the browser as WebAssembly. After changing it, run `npm run wasm` and the page reloads. `cargo test` checks it.
+
+| Directory | Content |
+|---|---|
+| [`crates/core`](crates/core) | The simulation |
+| [`crates/web`](crates/web) | Its WebAssembly interface |
+| [`crates/pi2b`](crates/pi2b) | The Raspberry Pi firmware |
+| [`src`](src) | The website: interface, WebGL drawing and sound |
+
+## Run on a Raspberry Pi
+
+[`crates/pi2b`](crates/pi2b) is a firmware that runs the simulation without an operating system, on a Raspberry Pi 2B with a 5-inch touchscreen.
 
 ## License
 

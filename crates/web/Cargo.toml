@@ -1,0 +1,28 @@
+[package]
+name = "chronosilt-web"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "WebAssembly interface of the Chrono Silt simulation, for the website"
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/chronosilt-web"
+readme = "README.md"
+keywords = ["simulation", "wasm", "webassembly", "generative-art", "no_std"]
+categories = ["simulation", "wasm", "no-std"]
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chronosilt-core.workspace = true
+
+# On other targets, where the crate is only tested, the standard library provides the allocator.
+[target.'cfg(target_family = "wasm")'.dependencies]
+dlmalloc.workspace = true
+
+[package.metadata.docs.rs]
+default-target = "wasm32-unknown-unknown"
+targets = []

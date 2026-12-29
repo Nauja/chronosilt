@@ -1,0 +1,17 @@
+[package]
+name = "chronosilt-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Chrono Silt: a simulation of agents that move together by following fading, rotating traces in the sand"
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/chronosilt-core"
+readme = "README.md"
+keywords = ["simulation", "agents", "flocking", "generative-art", "no_std"]
+categories = ["simulation", "no-std"]
+publish.workspace = true
+
+[dependencies]
+libm.workspace = true

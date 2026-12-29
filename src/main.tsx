@@ -3,75 +3,20 @@ import { createRoot } from 'react-dom/client';
 import { Badge, Button, Col, Form, Modal, Navbar, OverlayTrigger, Row, Tooltip } from 'react-bootstrap';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './styles.scss';
-import { WebGLFieldRenderer, type RenderBounds } from './webglRenderer';
+import { WebGLFieldRenderer } from './webglRenderer';
 import { SandAudio, type SandMetrics } from './sandAudio';
+import { PRESETS, Simulation, type Preset, type Tool } from './simulation';
 
-const M = 90, DT = .016, V0 = .28, LOOK = .018, ETA = .35, SIGMA = .15;
-// Steering-rate cap (rad/s): keeps the turning radius V0 / MAX_TURN at 2.5 grid cells or more.
-const MAX_TURN = .4 * M * V0;
-// Most simulation steps run in one frame; beyond this, a slow or backgrounded tab drops time instead of catching up.
-const MAX_STEPS = 5;
-// Chimes: an agent collides when it meets a trail of at least HIT_STRENGTH at more than HIT_ANGLE radians.
-// Hits within COLLISION_RADIUS of a collision that is still going (last hit under COLLISION_QUIET seconds ago) belong to it and stay silent.
-const HIT_STRENGTH = .25, HIT_ANGLE = .9, COLLISION_RADIUS = .15, COLLISION_QUIET = .6;
-// An agent that plays a chime glows, fading over this many seconds (about the length of the chime).
-const GLOW_SECONDS = 1.2;
-type Collision = { x: number; y: number; last: number };
-type Agent = { x: number; y: number; psi: number; trail: [number, number][]; colliding?: boolean; glow?: number };
-type Preset = 'Spontaneous Whirlpools' | 'Braided Highway' | 'Twin Vortices' | 'Radial Burst';
-type Viewport = RenderBounds;
-const wrap = (value: number, size = 1) => ((value % size) + size) % size;
-const gaussian = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-
-function viewportFor(width: number, height: number): Viewport {
-  const cssWidth = Math.max(1, width), cssHeight = Math.max(1, height), scale = Math.min(1, cssWidth / 700, cssHeight / 700);
-  const worldWidth = cssWidth / (700 * scale), worldHeight = cssHeight / (700 * scale);
-  return { width: worldWidth, height: worldHeight, cols: Math.max(1, Math.round(worldWidth * M)), rows: Math.max(1, Math.round(worldHeight * M)) };
-}
-
-function makeAgents(count: number, preset: Preset, bounds: Viewport): Agent[] {
-  return Array.from({ length: count }, (_, i) => {
-    let x = Math.random() * bounds.width, y = Math.random() * bounds.height, psi = Math.random() * Math.PI * 2;
-    if (preset === 'Braided Highway') {
-      const top = i % 2 === 0; x = Math.random() * bounds.width; y = (top ? .43 : .57) * bounds.height + (Math.random() - .5) * .05; psi = (top ? 0 : Math.PI) + (Math.random() - .5) * .25;
-    } else if (preset === 'Twin Vortices') {
-      const left = i % 2 === 0, cx = (left ? .34 : .66) * bounds.width, cy = bounds.height * .5, a = Math.random() * Math.PI * 2, r = .04 + Math.random() * .14;
-      x = wrap(cx + Math.cos(a) * r, bounds.width); y = wrap(cy + Math.sin(a) * r, bounds.height); psi = left ? a + Math.PI * .5 : a - Math.PI * .5;
-    } else if (preset === 'Radial Burst') {
-      const a = i / count * Math.PI * 2 + (Math.random() - .5) * .1, r = Math.random() * .03;
-      x = bounds.width * .5 + Math.cos(a) * r; y = bounds.height * .5 + Math.sin(a) * r; psi = a;
-    }
-    return { x, y, psi, trail: [] };
-  });
-}
-
-function measureSand(field: Float32Array, bounds: Viewport): SandMetrics {
-  const { cols, rows, width, height } = bounds, count = cols * rows;
-  let energy = 0, curlAbs = 0, curlSigned = 0, north = 0, east = 0, south = 0, west = 0;
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const i = (y * cols + x) * 2, mx = field[i], my = field[i + 1];
-    energy += mx * mx + my * my; north += Math.max(0, -my); east += Math.max(0, mx); south += Math.max(0, my); west += Math.max(0, -mx);
-    const left = (y * cols + wrap(x - 1, cols)) * 2 + 1, right = (y * cols + wrap(x + 1, cols)) * 2 + 1;
-    const up = (wrap(y - 1, rows) * cols + x) * 2, down = (wrap(y + 1, rows) * cols + x) * 2;
-    const curl = .5 * (cols / width * (field[right] - field[left]) - rows / height * (field[down] - field[up]));
-    curlAbs += Math.abs(curl); curlSigned += curl;
-  }
-  const meanCurl = curlAbs / count;
-  return { energy: energy / count, quadrants: [north, east, south, west].map(v => Math.min(1, v * 4 / count)) as SandMetrics['quadrants'], curl: 1 - Math.exp(-meanCurl / 8), curlBias: curlAbs ? curlSigned / curlAbs : 0 };
-}
-
-function App() {
-  const canvas = useRef<HTMLCanvasElement>(null), canvasStage = useRef<HTMLElement>(null), field = useRef(new Float32Array(M * M * 2)), agents = useRef<Agent[]>([]), raf = useRef(0);
-  const bounds = useRef<Viewport>(viewportFor(700, 700));
-  const brush = useRef<{ down: boolean; x: number; y: number; time: number } | null>(null);
-  const [playing, setPlaying] = useState(true), [preset, setPreset] = useState<Preset>('Spontaneous Whirlpools'), [tool, setTool] = useState('Stir Vortex'), [brushSize, setBrushSize] = useState(5);
+function App({ simulation }: { simulation: Simulation }) {
+  const canvas = useRef<HTMLCanvasElement>(null), canvasStage = useRef<HTMLElement>(null), raf = useRef(0);
+  const brush = useRef<{ down: boolean; x: number; time: number } | null>(null);
+  const [playing, setPlaying] = useState(true), [preset, setPreset] = useState<Preset>('Spontaneous Whirlpools'), [tool, setTool] = useState<Tool>('Stir Vortex'), [brushSize, setBrushSize] = useState(5);
   const [omega, setOmega] = useState(.55), [alpha, setAlpha] = useState(4.5), [decay, setDecay] = useState(.988), [count, setCount] = useState(350), [fps, setFps] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(false), [soundError, setSoundError] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [canvasFullscreen, setCanvasFullscreen] = useState(false);
-  const [sandMetrics, setSandMetrics] = useState<SandMetrics>({ energy: 0, quadrants: [0, 0, 0, 0], curl: 0, curlBias: 0 });
-  const settings = useRef({ playing, omega, alpha, decay }); settings.current = { playing, omega, alpha, decay };
-  const audio = useRef<SandAudio | null>(null), metricsRef = useRef(sandMetrics);
+  const playingRef = useRef(playing); playingRef.current = playing;
+  const audio = useRef<SandAudio | null>(null), metricsRef = useRef<SandMetrics>({ energy: 0, quadrants: [0, 0, 0, 0], curl: 0, curlBias: 0 });
   const soundPreference = useRef(soundEnabled); soundPreference.current = soundEnabled;
 
   useEffect(() => {
@@ -80,37 +25,17 @@ function App() {
     return () => document.removeEventListener('fullscreenchange', syncFullscreen);
   }, []);
 
-  const resizeSimulation = (next: Viewport) => {
-    const previous = bounds.current;
-    if (next.cols !== previous.cols || next.rows !== previous.rows || next.width !== previous.width || next.height !== previous.height) {
-      const offsetX = (next.width - previous.width) * .5, offsetY = (next.height - previous.height) * .5;
-      const resized = new Float32Array(next.cols * next.rows * 2);
-      for (let y = 0; y < next.rows; y++) for (let x = 0; x < next.cols; x++) {
-        const wx = (x + .5) / next.cols * next.width - offsetX, wy = (y + .5) / next.rows * next.height - offsetY;
-        if (wx < 0 || wx >= previous.width || wy < 0 || wy >= previous.height) continue;
-        const ox = Math.min(previous.cols - 1, Math.floor(wx / previous.width * previous.cols)), oy = Math.min(previous.rows - 1, Math.floor(wy / previous.height * previous.rows));
-        const from = (oy * previous.cols + ox) * 2, to = (y * next.cols + x) * 2; resized[to] = field.current[from]; resized[to + 1] = field.current[from + 1];
-      }
-      field.current = resized;
-      for (const agent of agents.current) {
-        agent.x = wrap(agent.x + offsetX, next.width); agent.y = wrap(agent.y + offsetY, next.height);
-        for (const point of agent.trail) { point[0] = wrap(point[0] + offsetX, next.width); point[1] = wrap(point[1] + offsetY, next.height); }
-      }
-    }
-    bounds.current = next;
-  };
   const syncCanvasSize = (el: HTMLCanvasElement, renderer: WebGLFieldRenderer | null) => {
     const rect = el.getBoundingClientRect();
-    const next = renderer ? renderer.resize() : (() => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1), viewport = viewportFor(rect.width, rect.height);
-      el.width = Math.max(1, Math.round(rect.width * dpr)); el.height = Math.max(1, Math.round(rect.height * dpr)); return viewport;
-    })();
-    resizeSimulation(next);
+    if (renderer) renderer.resize();
+    else { el.width = Math.max(1, Math.round(rect.width)); el.height = Math.max(1, Math.round(rect.height)); }
+    simulation.resize(rect.width, rect.height);
   };
   const init = (nextPreset = preset, nextCount = count) => {
-    if (canvas.current) { const rect = canvas.current.getBoundingClientRect(); resizeSimulation(viewportFor(rect.width, rect.height)); }
-    field.current.fill(0); agents.current = makeAgents(nextCount, nextPreset, bounds.current);
+    if (canvas.current) { const rect = canvas.current.getBoundingClientRect(); simulation.resize(rect.width, rect.height); }
+    simulation.reset(nextPreset, nextCount);
   };
+  useEffect(() => { simulation.configure({ omega, alpha, decay, tool, brushSize }); }, [omega, alpha, decay, tool, brushSize]);
   useEffect(() => { init(preset, count); }, [preset]);
 
   useEffect(() => {
@@ -119,12 +44,11 @@ function App() {
     try { renderer = new WebGLFieldRenderer(el); } catch (error) { console.error('WebGL renderer failed to initialize:', error); renderer = null; }
     const ctx = renderer ? null : el.getContext('2d', { alpha: false });
     if (!renderer && !ctx) return;
-    let alive = true, frameCount = 0, fpsTime = 0, metricFrame = 0, simTime = 0, lastTime: number | null = null, accumulator = 0;
-    let collisions: Collision[] = [];
+    let alive = true, frameCount = 0, fpsTime = 0, metricFrame = 0, lastTime: number | null = null;
     syncCanvasSize(el, renderer);
     const onResize = () => syncCanvasSize(el, renderer);
     const resumeAudioIfActive = () => {
-      if (!document.hidden && document.hasFocus() && settings.current.playing && soundPreference.current && audio.current) {
+      if (!document.hidden && document.hasFocus() && playingRef.current && soundPreference.current && audio.current) {
         void audio.current.start().then(() => audio.current?.update(metricsRef.current)).catch(() => setSoundError(true));
       }
     };
@@ -137,104 +61,46 @@ function App() {
     window.addEventListener('focus', resumeAudioIfActive);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // Per-cell heading sums and agent counts for the current step's deposits.
-    let depositSum = new Float32Array(0), depositCount = new Uint32Array(0);
-    const touched: number[] = [];
-
-    const collide = (agent: Agent, strength: number) => {
-      const b = bounds.current, { x, y } = agent;
-      let known = false;
-      for (const c of collisions) {
-        const dx = Math.abs(x - c.x), dy = Math.abs(y - c.y);
-        if (Math.hypot(Math.min(dx, b.width - dx), Math.min(dy, b.height - dy)) < COLLISION_RADIUS) { c.last = simTime; known = true; }
-      }
-      if (known) return;
-      collisions.push({ x, y, last: simTime });
-      if (audio.current?.pluckSpatial(x / b.width, y / b.height, strength)) agent.glow = 1;
-    };
-
-    const step = () => {
-      const f = field.current, b = bounds.current, noiseScale = SIGMA * Math.sqrt(DT);
-      if (depositSum.length !== f.length) { depositSum = new Float32Array(f.length); depositCount = new Uint32Array(f.length / 2); }
-      // Agents update simultaneously: all of them read the same field, and deposits are only applied after this loop.
-      simTime += DT;
-      collisions = collisions.filter(c => simTime - c.last < COLLISION_QUIET);
-      for (const a of agents.current) {
-        if (a.glow) a.glow = Math.max(0, a.glow - DT / GLOW_SECONDS);
-        const hx = Math.cos(a.psi), hy = Math.sin(a.psi), px = wrap(a.x + LOOK * hx, b.width), py = wrap(a.y + LOOK * hy, b.height);
-        const gx = px / b.width * b.cols - .5, gy = py / b.height * b.rows - .5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
-        const ix0 = wrap(x0, b.cols), ix1 = wrap(x0 + 1, b.cols), iy0 = wrap(y0, b.rows), iy1 = wrap(y0 + 1, b.rows);
-        const k00 = (iy0 * b.cols + ix0) * 2, k10 = (iy0 * b.cols + ix1) * 2, k01 = (iy1 * b.cols + ix0) * 2, k11 = (iy1 * b.cols + ix1) * 2;
-        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
-        const sx = f[k00] * w00 + f[k10] * w10 + f[k01] * w01 + f[k11] * w11, sy = f[k00 + 1] * w00 + f[k10 + 1] * w10 + f[k01 + 1] * w01 + f[k11 + 1] * w11;
-        const mag = Math.hypot(sx, sy), noise = gaussian() * noiseScale;
-        if (mag > 1e-4) {
-          const dp = Math.atan2(hx * sy - hy * sx, hx * sx + hy * sy);
-          a.psi += Math.max(-MAX_TURN, Math.min(MAX_TURN, settings.current.alpha * mag * dp)) * DT + noise;
-          const angle = Math.abs(dp);
-          if (mag > HIT_STRENGTH && angle > HIT_ANGLE) { if (!a.colliding) { a.colliding = true; collide(a, mag * angle / Math.PI); } }
-          else if (angle < HIT_ANGLE * .4) a.colliding = false;
-        } else a.psi += noise;
-        a.psi = Math.atan2(Math.sin(a.psi), Math.cos(a.psi));
-        const nhx = Math.cos(a.psi), nhy = Math.sin(a.psi), nextX = a.x + V0 * nhx * DT, nextY = a.y + V0 * nhy * DT;
-        if (nextX < 0 || nextX >= b.width || nextY < 0 || nextY >= b.height) a.trail.length = 0;
-        else { a.trail.push([a.x, a.y]); if (a.trail.length > 4) a.trail.shift(); }
-        a.x = wrap(nextX, b.width); a.y = wrap(nextY, b.height);
-        const cell = Math.floor(a.y / b.height * b.rows) * b.cols + Math.floor(a.x / b.width * b.cols);
-        if (depositCount[cell]++ === 0) touched.push(cell);
-        depositSum[cell * 2] += nhx; depositSum[cell * 2 + 1] += nhy;
-      }
-      // n agents in a cell deposit their mean heading with the strength of n successive deposits, whatever their order.
-      for (const cell of touched) {
-        const k = cell * 2, n = depositCount[cell], rate = 1 - (1 - ETA) ** n;
-        f[k] += rate * (depositSum[k] / n - f[k]); f[k + 1] += rate * (depositSum[k + 1] / n - f[k + 1]);
-        const mm = Math.hypot(f[k], f[k + 1]); if (mm > 1) { f[k] /= mm; f[k + 1] /= mm; }
-        depositSum[k] = 0; depositSum[k + 1] = 0; depositCount[cell] = 0;
-      }
-      touched.length = 0;
-      const c = Math.cos(settings.current.omega * DT), s = Math.sin(settings.current.omega * DT), fade = settings.current.decay;
-      for (let k = 0; k < f.length; k += 2) { const x = f[k], y = f[k + 1], rx = fade * (x * c - y * s), ry = fade * (x * s + y * c); if (rx * rx + ry * ry < 1e-6) { f[k] = 0; f[k + 1] = 0; } else { f[k] = rx; f[k + 1] = ry; } }
-    };
-
     const drawFallback = (w: number, h: number) => {
       if (!ctx) return;
-      const b = bounds.current, cellW = w / b.cols, cellH = h / b.rows;
+      const { cols, rows } = simulation, field = simulation.field(), cellW = w / cols, cellH = h / rows;
       ctx.fillStyle = '#06080f'; ctx.fillRect(0, 0, w, h); ctx.lineWidth = Math.max(1, w / 700 * 1.4);
-      for (let y = 0; y < b.rows; y++) for (let x = 0; x < b.cols; x++) {
-        const k = (y * b.cols + x) * 2, mx = field.current[k], my = field.current[k + 1], strength = Math.hypot(mx, my); if (strength < .03) continue;
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const k = (y * cols + x) * 2, mx = field[k], my = field[k + 1], strength = Math.hypot(mx, my); if (strength < .03) continue;
         const angle = Math.atan2(my, mx), hue = ((angle * 180 / Math.PI) + 360) % 360, half = cellW * .46 * Math.min(1, strength * 1.2), cx = (x + .5) * cellW, cy = (y + .5) * cellH;
         ctx.strokeStyle = `hsla(${hue},85%,58%,${strength * .78})`; ctx.beginPath(); ctx.moveTo(cx - Math.cos(angle) * half, cy - Math.sin(angle) * half); ctx.lineTo(cx + Math.cos(angle) * half, cy + Math.sin(angle) * half); ctx.stroke();
       }
-      const wakes = new Path2D(), sparks = new Path2D();
-      for (const a of agents.current) { const points = a.trail; if (points.length) { wakes.moveTo(points[0][0] / b.width * w, points[0][1] / b.height * h); for (let i = 1; i < points.length; i++) wakes.lineTo(points[i][0] / b.width * w, points[i][1] / b.height * h); wakes.lineTo(a.x / b.width * w, a.y / b.height * h); } const x = a.x / b.width * w, y = a.y / b.height * h; sparks.moveTo(x + 1.8, y); sparks.arc(x, y, 1.8, 0, Math.PI * 2); }
-      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251,191,36,.28)'; ctx.lineWidth = 1.5; ctx.stroke(wakes); ctx.fillStyle = '#fffbeb'; ctx.fill(sparks);
-      for (const a of agents.current) if (a.glow) {
-        const x = a.x / b.width * w, y = a.y / b.height * h, radius = 6 + 14 * a.glow, light = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        light.addColorStop(0, `rgba(255,225,150,${a.glow})`); light.addColorStop(1, 'rgba(251,160,33,0)'); ctx.fillStyle = light; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      const { lines, sparks } = simulation.vertices(), toX = (x: number) => (x + 1) * .5 * w, toY = (y: number) => (1 - y) * .5 * h;
+      const wakes = new Path2D(), dots = new Path2D();
+      for (let i = 0; i < lines.length; i += 4) { wakes.moveTo(toX(lines[i]), toY(lines[i + 1])); wakes.lineTo(toX(lines[i + 2]), toY(lines[i + 3])); }
+      for (let i = 0; i < sparks.length; i += 3) { const x = toX(sparks[i]), y = toY(sparks[i + 1]); dots.moveTo(x + 1.8, y); dots.arc(x, y, 1.8, 0, Math.PI * 2); }
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251,191,36,.28)'; ctx.lineWidth = 1.5; ctx.stroke(wakes); ctx.fillStyle = '#fffbeb'; ctx.fill(dots);
+      for (let i = 0; i < sparks.length; i += 3) if (sparks[i + 2]) {
+        const x = toX(sparks[i]), y = toY(sparks[i + 1]), glow = sparks[i + 2], radius = 6 + 14 * glow, light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        light.addColorStop(0, `rgba(255,225,150,${glow})`); light.addColorStop(1, 'rgba(251,160,33,0)'); ctx.fillStyle = light; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
       }
-     
       ctx.globalCompositeOperation = 'source-over';
     };
     const draw = (time: number) => {
       if (!alive) return;
       const elapsed = lastTime === null ? 0 : Math.max(0, (time - lastTime) / 1000);
       lastTime = time;
-      if (settings.current.playing) {
-        // Fixed DT steps driven by real time, so speed does not depend on the display refresh rate.
-        accumulator = Math.min(accumulator + elapsed, MAX_STEPS * DT);
-        while (accumulator >= DT) { step(); accumulator -= DT; }
+      if (playingRef.current) {
+        for (let steps = simulation.advance(elapsed); steps > 0; steps--) {
+          for (const { agent, x, y, strength } of simulation.step()) if (audio.current?.pluckSpatial(x, y, strength)) simulation.glow(agent);
+        }
         frameCount++; if (time - fpsTime > 1000) { setFps(frameCount); frameCount = 0; fpsTime = time; }
-      } else accumulator = 0;
-      if (metricFrame++ % 6 === 0) { const next = measureSand(field.current, bounds.current); metricsRef.current = next; setSandMetrics(next); audio.current?.update(next); }
-      if (renderer) renderer.draw(field.current, agents.current, bounds.current); else drawFallback(el.width, el.height);
+      } else simulation.pause();
+      if (metricFrame++ % 6 === 0) { metricsRef.current = simulation.measure(); audio.current?.update(metricsRef.current); }
+      if (renderer) renderer.draw(simulation); else drawFallback(el.width, el.height);
       raf.current = requestAnimationFrame(draw);
     };
     raf.current = requestAnimationFrame(draw);
     return () => { alive = false; cancelAnimationFrame(raf.current); window.removeEventListener('resize', onResize); window.removeEventListener('blur', suspendAudio); window.removeEventListener('focus', resumeAudioIfActive); document.removeEventListener('visibilitychange', onVisibilityChange); };
   }, []);
 
-  const point = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(), b = bounds.current; return [((e.clientX - r.left) / r.width) * b.width, ((e.clientY - r.top) / r.height) * b.height] as const; };
-  const resizeAgents = (n: number) => { setCount(n); while (agents.current.length < n) agents.current.push({ x: Math.random() * bounds.current.width, y: Math.random() * bounds.current.height, psi: Math.random() * Math.PI * 2, trail: [] }); agents.current.length = n; };
+  const point = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] as const; };
+  const resizeAgents = (n: number) => { setCount(n); simulation.setAgentCount(n); };
   const toggleSound = async () => {
     if (soundEnabled) { await audio.current?.pause(); setSoundEnabled(false); return; }
     try {
@@ -254,16 +120,21 @@ function App() {
     if (shouldPlay && !document.hidden) void audio.current.start().then(() => audio.current?.update(metricsRef.current)).catch(() => setSoundError(true));
     else void audio.current.pause();
   };
-  const paint = (x: number, y: number, dx: number, dy: number, speed = 0) => {
-    const b = bounds.current;
-    if (tool === 'Spawn Agents') { const dir = Math.hypot(dx, dy) > 1e-4 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2; for (let i = 0; i < 4; i++) agents.current.push({ x: wrap(x + (Math.random() - .5) * .02, b.width), y: wrap(y + (Math.random() - .5) * .02, b.height), psi: dir + (Math.random() - .5) * .4, trail: [] }); if (agents.current.length > 900) agents.current.splice(0, agents.current.length - 900); return; }
-    audio.current?.brush(speed, x / b.width);
-    const cu = Math.floor(x / b.width * b.cols), cv = Math.floor(y / b.height * b.rows), radius = brushSize, impulseX = dx / b.width * 18, impulseY = dy / b.height * 18, f = field.current;
-    for (let dv = -radius; dv <= radius; dv++) for (let du = -radius; du <= radius; du++) { const dist = Math.hypot(du, dv); if (dist === 0 || dist > radius) continue; const u = wrap(cu + du, b.cols), v = wrap(cv + dv, b.rows), k = (v * b.cols + u) * 2; let tx = -dv / dist + impulseX, ty = du / dist + impulseY; const tLen = Math.hypot(tx, ty) || 1, strength = (1 - dist / (radius + 1)) * .65; let vx = f[k] + tx / tLen * strength, vy = f[k + 1] + ty / tLen * strength; const vLen = Math.hypot(vx, vy); if (vLen > 1) { vx /= vLen; vy /= vLen; } f[k] = vx; f[k + 1] = vy; }
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const [x, y] = point(e);
+    brush.current = { down: true, x, time: e.timeStamp };
+    simulation.pointerDown(x, y);
+    if (tool === 'Stir Vortex') audio.current?.brush(0, x);
   };
-  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => { e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = point(e); brush.current = { down: true, x, y, time: e.timeStamp }; paint(x, y, 0, 0); };
-  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => { const active = brush.current; if (!active?.down) return; const [x, y] = point(e), b = bounds.current; let dx = x - active.x, dy = y - active.y; if (dx > b.width * .5) dx -= b.width; if (dx < -b.width * .5) dx += b.width; if (dy > b.height * .5) dy -= b.height; if (dy < -b.height * .5) dy += b.height; const elapsed = Math.max(.008, (e.timeStamp - active.time) / 1000), speed = Math.hypot(dx / b.width, dy / b.height) / elapsed; paint(x, y, dx, dy, speed); active.x = x; active.y = y; active.time = e.timeStamp; };
-  const endBrush = () => { if (!brush.current) return; audio.current?.brush(0, brush.current.x / bounds.current.width); brush.current.down = false; };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = brush.current;
+    if (!active?.down) return;
+    const [x, y] = point(e), elapsed = Math.max(.008, (e.timeStamp - active.time) / 1000), speed = simulation.pointerMove(x, y) / elapsed;
+    if (tool === 'Stir Vortex') audio.current?.brush(speed, x);
+    active.x = x; active.time = e.timeStamp;
+  };
+  const endBrush = () => { if (!brush.current) return; simulation.pointerUp(); audio.current?.brush(0, brush.current.x); brush.current.down = false; };
   const settingHelp = (text: string) => <OverlayTrigger placement="top" delay={{ show: 250, hide: 100 }} overlay={<Tooltip className="setting-tooltip">{text}</Tooltip>}><button type="button" className="setting-help" aria-label={`Setting help: ${text}`}>?</button></OverlayTrigger>;
   const settingId = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const settingLabel = (label: string, tip: string) => <div className="setting-label-row"><Form.Label htmlFor={settingId(label)}>{label}</Form.Label>{settingHelp(tip)}</div>;
@@ -288,8 +159,8 @@ function App() {
       <Col xs={12} lg={2} className="settings-column">
         <aside className="sidebar">
           <div className="sidebar-heading"><h2>Simulation</h2></div>
-          <Form.Group className="control-group"><Form.Label htmlFor="preset">Preset</Form.Label><Form.Select id="preset" value={preset} onChange={e => setPreset(e.target.value as Preset)}>{['Spontaneous Whirlpools', 'Braided Highway', 'Twin Vortices', 'Radial Burst'].map(x => <option key={x}>{x}</option>)}</Form.Select></Form.Group>
-          <div className="button-row"><Button className="play-button" onClick={toggleSimulation}><span>{playing ? 'Ⅱ' : '▶'}</span>{playing ? 'Pause' : 'Play'}</Button><Button className="secondary-button" onClick={() => init()}>↻ <span>Reset</span></Button><Button className="secondary-button clear-button" onClick={() => field.current.fill(0)}>⌫ <span>Clear Sand</span></Button></div>
+          <Form.Group className="control-group"><Form.Label htmlFor="preset">Preset</Form.Label><Form.Select id="preset" value={preset} onChange={e => setPreset(e.target.value as Preset)}>{PRESETS.map(x => <option key={x}>{x}</option>)}</Form.Select></Form.Group>
+          <div className="button-row"><Button className="play-button" onClick={toggleSimulation}><span>{playing ? 'Ⅱ' : '▶'}</span>{playing ? 'Pause' : 'Play'}</Button><Button className="secondary-button" onClick={() => init()}>↻ <span>Reset</span></Button><Button className="secondary-button clear-button" onClick={() => simulation.clearSand()}>⌫ <span>Clear Sand</span></Button></div>
           <Form.Group className="control-group"><Form.Label>Mouse tool</Form.Label><div className="tool-toggle"><button className={tool === 'Stir Vortex' ? 'selected' : ''} onClick={() => setTool('Stir Vortex')}><span>◉</span> Stir</button><button className={tool === 'Spawn Agents' ? 'selected' : ''} onClick={() => setTool('Spawn Agents')}><span>✣</span> Spawn</button></div></Form.Group>
           <Form.Group className="control-group brush-size-control"><div className="d-flex justify-content-between align-items-baseline">{settingLabel('Brush size', 'Sets the radius, in grid cells, of the Stir Vortex brush. This control is inactive while Spawn Agents is selected.')}<span className="value">{brushSize} cells</span></div><Form.Range id="brush-size" min={2} max={12} step={1} value={brushSize} disabled={tool !== 'Stir Vortex'} onChange={e => setBrushSize(+e.target.value)} /><div className="range-labels"><span>2 cells</span><span>12 cells</span></div></Form.Group>
           <div className="section-label physics-label">PHYSICS PARAMETERS</div>
@@ -307,7 +178,7 @@ function App() {
         <h3>How it works</h3>
         <p>Agents sample the vector field just ahead of their motion, steer toward the local trail, and deposit their new heading into the sand. Memory precesses with Trail Rotation and weakens with Memory Decay, so streams and vortices form, drift, and dissolve.</p>
         <h3>Settings</h3>
-        <ul><li><b>Preset:</b> choose spontaneous whirlpools, braided streams, twin vortices, or a radial burst.</li><li><b>Mouse tool:</b> Stir Vortex paints a tangential field, with Brush Size setting its radius; Spawn adds agents along your drag.</li><li><b>Trail Rotation (ω):</b> sets the sand’s turning direction and speed.</li><li><b>Steering Strength (α):</b> controls how strongly agents follow trails.</li><li><b>Memory Decay (λ):</b> controls how quickly traces fade.</li><li><b>Agent Count (N):</b> adds or removes agents while preserving the field.</li></ul>
+        <ul><li><b>Preset:</b> choose spontaneous whirlpools, braided streams, twin vortices, or a radial burst.</li><li><b>Mouse tool:</b> Stir Vortex paints a tangential field, with Brush Size setting its radius; Spawn adds agents along your drag, in place of the oldest ones.</li><li><b>Trail Rotation (ω):</b> sets the sand’s turning direction and speed.</li><li><b>Steering Strength (α):</b> controls how strongly agents follow trails.</li><li><b>Memory Decay (λ):</b> controls how quickly traces fade.</li><li><b>Agent Count (N):</b> adds or removes agents while preserving the field.</li></ul>
         <h3>Sound</h3>
         <p>Enable sound from the navbar. Field direction and energy shape the ambient chord; each chime marks a stream of agents running into a trail that crosses its path, with harder collisions ringing louder. Dragging in Stir Vortex mode brings in a wind layer whose brightness and level follow cursor speed.</p>
       </Modal.Body>
@@ -315,4 +186,8 @@ function App() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+const root = createRoot(document.getElementById('root')!);
+Simulation.load().then(
+  simulation => root.render(<App simulation={simulation} />),
+  error => { console.error('The simulation failed to load:', error); root.render(<p className="p-4">The simulation could not be loaded. Please reload the page, or try another browser.</p>); },
+);

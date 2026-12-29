@@ -1,0 +1,36 @@
+[package]
+name = "chronosilt-pi2b"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Bare-metal Chrono Silt for the Raspberry Pi 2B and the Waveshare 5inch HDMI LCD"
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/chronosilt-pi2b"
+readme = "README.md"
+keywords = ["raspberry-pi", "bare-metal", "firmware", "simulation", "no_std"]
+categories = ["embedded", "simulation", "no-std"]
+publish.workspace = true
+
+# The renderer, boot animation and touch filter: portable, so they can be tested on a computer.
+[lib]
+name = "chronosilt_pi2b"
+
+# The firmware itself.
+[[bin]]
+name = "chronosilt-pi2b"
+path = "src/main.rs"
+test = false
+
+[features]
+# Shows the frame rate, the number of agents and the touch readings at the bottom of the screen.
+debug = []
+
+[dependencies]
+chronosilt-core.workspace = true
+libm.workspace = true
+
+[package.metadata.docs.rs]
+default-target = "x86_64-unknown-linux-gnu"
+targets = []
