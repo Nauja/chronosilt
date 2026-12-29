@@ -28,12 +28,12 @@ const SOUND: bool = true;
 /// all agents soon go the same way, because the world is smaller, and only cross trails that faded.
 const CHIME_STRENGTH: f64 = 0.1;
 
-/// The recordings, at an address that suits 16-bit numbers.
+/// The recordings of the website, at an address that suits 16-bit numbers.
 #[repr(align(4))]
 struct Aligned<T: ?Sized>(T);
-static DRONE: &Aligned<[u8]> = &Aligned(*include_bytes!("../sounds/drone.wav"));
-static CHIME: &Aligned<[u8]> = &Aligned(*include_bytes!("../sounds/chime.wav"));
-static WIND: &Aligned<[u8]> = &Aligned(*include_bytes!("../sounds/wind.wav"));
+static DRONE: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-drone.wav"));
+static CHIME: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-chime.wav"));
+static WIND: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-wind.wav"));
 
 #[unsafe(no_mangle)]
 extern "C" fn main() -> ! {
