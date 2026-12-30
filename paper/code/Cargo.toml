@@ -1,0 +1,15 @@
+[package]
+name = "chronosilt-paper"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "The experiments of the Chrono Silt research paper"
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+chronosilt-core.workspace = true
+libm.workspace = true
+png = "0.18.1"

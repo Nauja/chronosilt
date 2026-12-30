@@ -24,7 +24,7 @@
 \maketitle
 
 \begin{abstract}
-We study a minimal model of collective motion in which self-propelled agents never interact directly. Each agent writes its heading into a grid of vectors, the \emph{memory sand}, and steers toward the vector it reads a short distance ahead. The medium has dynamics of its own: every stored vector fades exponentially and rotates at a prescribed rate $\omega$. A mean-field description gives a closed equation for the collective rotation rate $\Omega$ of the ordered state, which is always slower than the medium, and an explicit noise threshold below which disorder is unstable. In simulations with $350$ agents, the population orders into a single polar flow within about \SI{20}{\second}; vortices are abundant but transient. At the reference parameters we measure $\Omega=0.310$, against a predicted $0.326$ and a medium rate of $0.55$ (all in \si{\radian\per\second}). The prediction degrades when agents condense into dense fronts, and for $\omega\gtrsim1.25$ rotation can stop altogether, an effect that we attribute to the periodic domain and did not observe in a domain twice as wide. We compare the model with existing ones, both qualitatively and by simulating Vicsek-type, chiral Vicsek-type and \emph{Physarum}-type baselines. The clearest difference is that order is stored in the environment: after all headings are randomized, the population recovers its previous direction, whereas directly aligning agents choose a new one.
+We study a minimal model of collective motion in which self-propelled agents never interact directly. Each agent writes its heading into a grid of vectors, the \emph{memory sand}, and steers toward the vector it reads a short distance ahead. The medium has dynamics of its own: every stored vector fades exponentially and rotates at a prescribed rate $\omega$. A mean-field description gives a closed equation for the collective rotation rate $\Omega$ of the ordered state, which is always slower than the medium, and an explicit noise threshold below which disorder is unstable. In simulations with $350$ agents, the population orders into a single polar flow within about \SI{20}{\second}; vortices are abundant but transient. At the reference parameters we measure $\Omega=0.309$, against a predicted $0.326$ and a medium rate of $0.55$ (all in \si{\radian\per\second}). The prediction degrades when agents condense into dense fronts, and for $\omega\gtrsim1.2$ rotation can stop altogether, an effect that we attribute to the periodic domain and did not observe in a domain twice as wide. We compare the model with existing ones, both qualitatively and by simulating Vicsek-type, chiral Vicsek-type and \emph{Physarum}-type baselines. The clearest difference is that order is stored in the environment: after all headings are randomized, the population recovers its previous direction, whereas directly aligning agents choose a new one.
 \end{abstract}
 
 \section{Introduction}
@@ -165,7 +165,7 @@ Disorder is unstable when $\alpha\kappa$ exceeds the right-hand side. Precession
 
 \subsection{Methods}
 
-Experiments use a C port of the interactive implementation. With noise disabled and identical initial conditions, agent positions and headings in the two codes agreed to within $10^{-5}$ after $200$ steps. Runs start from uniformly random positions and headings on empty sand. Unless stated otherwise they last \SI{200}{\second} ($12\,500$ steps), with averages over the second half. Errors are standard errors over $n$ independent seeds. We measure:
+Experiments run the same Rust code as the interactive implementation (Section~\ref{sec:implementation}): a program sets the parameters and initial conditions of the simulation library, advances it and measures the result. Only the baselines of Section~\ref{sec:comparison} are separate code. Runs start from uniformly random positions and headings on empty sand. Unless stated otherwise they last \SI{200}{\second} ($12\,500$ steps), with averages over the second half. Errors are standard errors over $n$ independent seeds. We measure:
 \begin{itemize}
 \item the polar order $\Phi=|\langle\ee^{\ii\psi_i}\rangle|$ and nematic order $Q=|\langle\ee^{2\ii\psi_i}\rangle|$;
 \item the collective rate $\Omega$, the mean rate of change of $\arg\langle\ee^{\ii\psi_i}\rangle$;
@@ -200,7 +200,7 @@ Experiments use a C port of the interactive implementation. With noise disabled 
 \label{fig:ordering}
 \end{figure}
 
-Figures~\ref{fig:snapshots} and~\ref{fig:ordering} show the evolution from disorder. The initial tangle contains many vortices (about $77$ at \SI{0.4}{\second}), which annihilate as streams merge. By \SI{12}{\second} fewer than one remains on average, and by \SI{20}{\second} none do, while $\Phi$ exceeds $0.98$. The curves for $\omega=0$ and $\omega=0.55$ are similar, so precession neither creates lasting vortices nor prevents order at this rate. The whirlpools that are visually striking in the interactive version are thus a feature of the transient, of user stirring, and of the slow turning of the whole flow, not a steady vortex phase.
+Figures~\ref{fig:snapshots} and~\ref{fig:ordering} show the evolution from disorder. The initial tangle contains many vortices (about $74$ at \SI{0.4}{\second}), which annihilate as streams merge. By \SI{13}{\second} fewer than one remains on average, and by \SI{20}{\second} none do, while $\Phi$ exceeds $0.98$. The curves for $\omega=0$ and $\omega=0.55$ are similar, so precession neither creates lasting vortices nor prevents order at this rate. The whirlpools that are visually striking in the interactive version are thus a feature of the transient, of user stirring, and of the slow turning of the whole flow, not a steady vortex phase.
 
 \subsection{Collective rotation}
 
@@ -232,9 +232,9 @@ Figures~\ref{fig:snapshots} and~\ref{fig:ordering} show the evolution from disor
 \label{fig:omega}
 \end{figure}
 
-The ordered flow rotates more slowly than the medium, as predicted (Figure~\ref{fig:omega}). At reference parameters we measure $\Omega=0.3095\pm0.0007$, compared with $0.326$ from \eqref{eq:Omega}. For $\omega\le0.55$ the theory is within about $5\%$, and it captures the saturation with $\alpha$, with an error that grows to $12\%$ at $\alpha=10$.
+The ordered flow rotates more slowly than the medium, as predicted (Figure~\ref{fig:omega}). At reference parameters we measure $\Omega=0.3094\pm0.0015$, compared with $0.326$ from \eqref{eq:Omega}. For $\omega\le0.55$ the theory is within about $5\%$, and it captures the saturation with $\alpha$, with an error that grows to $11\%$ at $\alpha=10$.
 
-Agreement worsens when memory is short: at $\lambda=0.95$ the measured rate is $0.063$ against a predicted $0.108$. There $F\approx13$, compared with $4$ at reference parameters. Clustering violates the uniform-density assumption. A plausible reading is that an agent in a dense stream mostly reads sand that was rewritten moments ago and has had little time to rotate, which reduces the torque.
+Agreement worsens when memory is short: at $\lambda=0.95$ the measured rate is $0.056$ against a predicted $0.108$. There $F\approx15$, compared with $4$ at reference parameters. Clustering violates the uniform-density assumption. A plausible reading is that an agent in a dense stream mostly reads sand that was rewritten moments ago and has had little time to rotate, which reduces the torque.
 
 \subsection{Rotation arrest is a finite-size effect}
 \label{sec:arrest}
@@ -248,11 +248,11 @@ Agreement worsens when memory is short: at $\lambda=0.95$ the measured rate is $
 \end{minipage}
 \end{figure}
 
-Above $\omega\approx1.2$ the behavior changes abruptly. The fraction of runs in which rotation stops ($|\Omega|<0.02$ over the averaging window) grows from $0/8$ at $\omega=1.2$ to $3/8$, $6/8$, $8/8$ and $8/8$ at $\omega=1.25$, $1.3$, $1.4$ and $1.5$. In the arrested state agents form a dense front ($F\approx59$ at $\omega=1.5$) that crosses the domain in a straight line (Figure~\ref{fig:locked}). In all $25$ arrested runs of the $\omega$ sweeps, the direction of travel was between $0.23$ and $0.52$~rad from a grid axis, always turned from the axis against the sense of precession.
+Above $\omega\approx1.1$ the behavior changes abruptly. The fraction of runs in which rotation stops ($|\Omega|<0.02$ over the averaging window) grows from $0/8$ at $\omega=1.1$ to $2/8$, $6/8$, $7/8$, $8/8$ and $8/8$ at $\omega=1.2$, $1.25$, $1.3$, $1.4$ and $1.5$. In the arrested state agents form a dense front ($F\approx60$ at $\omega=1.5$) that crosses the domain in a straight line (Figure~\ref{fig:locked}). In all $31$ arrested runs of the $\omega$ sweeps, the direction of travel was between $0.22$ and $0.55$~rad from a grid axis, always turned from the axis against the sense of precession.
 
-The front spans the periodic domain and returns to its own wake after roughly $\ell/v_0\approx\SI{3.6}{\second}$, by which time the wake at $\omega=1.5$ has precessed by most of a turn. We therefore interpret the arrest as a resonance between the lap time and the precession period: the nearly complete turn leaves the old wake pointing slightly \emph{behind} the front's heading, which can balance the forward torque of the fresh sand. This is an interpretation, not a derivation, but it implies that arrest should depend on domain size. It does: with $\ell=2$ at the same density and $\omega=1.5$, none of four runs stopped ($\Omega$ between $0.19$ and $0.34$), and global order was low ($\Phi$ between $0.29$ and $0.44$) although local order stayed high.
+The front spans the periodic domain and returns to its own wake after roughly $\ell/v_0\approx\SI{3.6}{\second}$, by which time the wake at $\omega=1.5$ has precessed by most of a turn. We therefore interpret the arrest as a resonance between the lap time and the precession period: the nearly complete turn leaves the old wake pointing slightly \emph{behind} the front's heading, which can balance the forward torque of the fresh sand. This is an interpretation, not a derivation, but it implies that arrest should depend on domain size. It does: with $\ell=2$ at the same density and $\omega=1.5$, none of four runs stopped ($\Omega$ between $0.10$ and $0.33$), and global order was low ($\Phi$ between $0.35$ and $0.47$) although local order stayed high.
 
-Size also matters at reference parameters. With $\ell=2$ we find $\Phi\approx0.98$ and $\Omega$ between $0.28$ and $0.29$ ($4$ runs), and with $\ell=3$, $\Phi$ between $0.88$ and $0.93$ and $\Omega$ between $0.18$ and $0.22$ ($3$ runs of \SI{160}{\second}). The larger systems may not have finished ordering, so we make no claim about the infinite-size limit.
+Size also matters at reference parameters. With $\ell=2$ we find $\Phi$ between $0.98$ and $0.99$ and $\Omega$ between $0.28$ and $0.29$ ($4$ runs), and with $\ell=3$, $\Phi$ between $0.91$ and $0.94$ and $\Omega$ between $0.21$ and $0.25$ ($3$ runs of \SI{160}{\second}). The larger systems may not have finished ordering, so we make no claim about the infinite-size limit.
 
 \subsection{Noise}
 
@@ -317,11 +317,11 @@ We implemented three simplified baselines. They represent the \emph{type} of int
 \toprule
 Model & $\Phi$ & $Q$ & $\Omega$ (rad/s) & $F$\\
 \midrule
-This work, $\omega=0.55$ & $0.9940\pm0.0001$ & $0.976\pm0.001$ & $0.3095\pm0.0007$ & $4.0\pm0.1$\\
-This work, $\omega=0$ & $0.9959\pm0.0001$ & $0.9837\pm0.0002$ & $-0.0001\pm0.0002$ & $2.5\pm0.2$\\
-Vicsek type & $0.9954\pm0.0003$ & $0.982\pm0.001$ & $-0.0003\pm0.0003$ & $10.0\pm0.8$\\
-Chiral Vicsek type & $0.9961\pm0.0004$ & $0.985\pm0.002$ & $0.5499\pm0.0004$ & $12.1\pm1.5$\\
-\emph{Physarum} type & $0.66\pm0.09$ & $0.804\pm0.003$ & -- & --\\
+This work, $\omega=0.55$ & $0.9938\pm0.0002$ & $0.975\pm0.001$ & $0.3094\pm0.0015$ & $4.1\pm0.3$\\
+This work, $\omega=0$ & $0.9958\pm0.0001$ & $0.9833\pm0.0004$ & $0.0002\pm0.0002$ & $2.7\pm0.2$\\
+Vicsek type & $0.9954\pm0.0004$ & $0.982\pm0.001$ & $0.0002\pm0.0002$ & $8.3\pm0.9$\\
+Chiral Vicsek type & $0.9963\pm0.0001$ & $0.9854\pm0.0005$ & $0.5503\pm0.0003$ & $11.1\pm0.6$\\
+\emph{Physarum} type & $0.52\pm0.10$ & $0.77\pm0.03$ & -- & --\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -349,19 +349,19 @@ Table~\ref{tab:quant} and Figure~\ref{fig:models} summarize the results. At low 
 \end{axis}\end{tikzpicture}
 \end{minipage}\hfill
 \begin{minipage}{0.42\linewidth}
-\caption{Recovery after all headings are randomized at $t=\SI{100}{\second}$. The overlap is the cosine of the angle between the mean direction of a perturbed run and that of an identical run left unperturbed ($n=16$).}
+\caption{Recovery after all headings are randomized at $t=\SI{100}{\second}$. The overlap is the cosine of the angle between the mean direction of a perturbed run and that of an identical run left unperturbed ($n=64$).}
 \label{fig:memory}
 \end{minipage}
 \end{figure}
 
-The most direct test of environmental memory is to erase the agents' own. We ran pairs of simulations with identical seeds and, in one of each pair, replaced every heading by a uniformly random one at $t=\SI{100}{\second}$ (Figure~\ref{fig:memory}). In our model, $\Phi$ is back to $0.91$ after \SI{1.2}{\second}, and the new direction matches that of the unperturbed twin, with an overlap of $0.996\pm0.002$. It even follows the twin's rotation, with an overlap of $0.987\pm0.005$ after \SI{11}{\second}. The directly aligning models also reorder, though more slowly ($\Phi\approx0.85$ after \SI{11}{\second}), but in an essentially new direction: overlaps are then $0.17\pm0.16$ and $0.16\pm0.16$, compatible with zero.
+The most direct test of environmental memory is to erase the agents' own. We ran pairs of simulations with identical seeds and, in one of each pair, replaced every heading by a uniformly random one at $t=\SI{100}{\second}$ (Figure~\ref{fig:memory}). In our model, $\Phi$ is back to $0.91$ after \SI{1.2}{\second}, and the new direction matches that of the unperturbed twin, with an overlap of $0.9968\pm0.0005$. It even follows the twin's rotation, with an overlap of $0.987\pm0.002$ after \SI{11}{\second}. The directly aligning models also reorder, though more slowly ($\Phi\approx0.88$ after \SI{11}{\second}), but in an essentially new direction: overlaps are then $0.11\pm0.08$ and $-0.05\pm0.08$, compatible with zero.
 
 This recovery has a limit. The sand fades with a half-life of \SI{0.92}{\second}, so we expect it to fail if agents are kept disordered for several half-lives; we did not test this.
 
 \section{Interactive implementation}
 \label{sec:implementation}
 
-The model runs in a web browser in TypeScript, with WebGL~2 rendering. Simulation time advances in fixed steps of \SI{0.016}{\second} decoupled from the display rate, so the dynamics do not depend on the refresh rate. Users can change $\omega$, $\alpha$, $\lambda$ and $N$, stir the field, and add agents. On canvases larger than the reference size the domain grows while $N$ is kept, which lowers the density and hence $\kappa$. Statements in this paper therefore apply to the reference density.
+The simulation is written in Rust and runs in a web browser as WebAssembly, with WebGL~2 rendering. Simulation time advances in fixed steps of \SI{0.016}{\second} decoupled from the display rate, so the dynamics do not depend on the refresh rate. Users can change $\omega$, $\alpha$, $\lambda$ and $N$, stir the field, and add agents. On canvases larger than the reference size the domain grows while $N$ is kept, which lowers the density and hence $\kappa$. Statements in this paper therefore apply to the reference density.
 
 The simulation is also sonified. A chime sounds when an agent meets a sufficiently strong trail at more than $0.9$~rad from its heading; further encounters within a short distance and time are grouped with the first, so that a stream crossing another is heard once. Chimes are thus tied to the crossings through which streams merge.
 
@@ -381,7 +381,7 @@ We described a model in which agents coordinate only through a vector field that
 The interactive simulation and the code, data and scripts for all experiments (directory \texttt{paper/}) are part of the project repository, \url{https://github.com/Nauja/chronosilt}.
 
 \section*{Use of AI tools}
-A generative AI assistant (Claude, Anthropic) was used to write the simulation port and analysis scripts, run the experiments, derive the mean-field results, search the literature and draft the text. The author is responsible for the content.
+A generative AI assistant (Claude, Anthropic) was used to write the experiment code and analysis scripts, run the experiments, derive the mean-field results, search the literature and draft the text. The author is responsible for the content.
 
 \bibliographystyle{unsrtnat}
 \bibliography{refs}

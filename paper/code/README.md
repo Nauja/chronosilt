@@ -1,11 +1,20 @@
 # Reproducing the paper's experiments
 
-`sim.c` is a C port of the simulation step in `src/main.tsx`, plus the baseline models.
+This crate runs the simulation of [`crates/core`](../../crates/core), the same code as the website, and measures it. It also has the baseline models that the paper compares it with.
 
-    gcc -O3 -march=native -ffp-contract=off -o sim sim.c -lm
-    ./sim w=0.55 seed=1          # model=0 this work, 1 Vicsek-type, 2 chiral Vicsek-type, 3 Physarum-type
+    cargo run --release -p chronosilt-paper -- w=0.55 seed=1
 
-Physarum-type baseline: `./sim model=3 G=200 N=6000 v=0.3125 sig=0 T=60 seed=1`.
-Main options: `w` (omega), `a` (alpha), `lam` (lambda), `sig` (sigma), `L` (domain size), `T` (duration),
-`scr=1` (scramble headings at `TS`), `ts=n` (print a time series every n steps), `snap=1` (save snapshots).
-`run.sh` runs every experiment; `an.py` summarises the sweeps and evaluates the theory; `figs.py <paper dir>` writes `data/` and `figures/`.
+| Option | Meaning |
+|---|---|
+| `model` | 0 this work, 1 Vicsek type, 2 chiral Vicsek type, 3 *Physarum* type |
+| `w`, `a`, `lam`, `sig` | omega, alpha, lambda and sigma |
+| `L`, `T`, `seed` | Side of the domain, duration in seconds and random seed |
+| `scr=t` | Randomize all headings after `t` seconds |
+| `ts=n` | Print a time series, every `n` steps |
+| `snap=1` | Save snapshots |
+| `tag` | Name of the run in the results |
+
+`run.sh` runs every experiment in the current directory, then updates `data/` and `figures/`: run it from an empty one. It ends with two commands that read the results in the current directory:
+
+- `chronosilt-paper summary` summarises the sweeps, next to the predictions of the theory;
+- `chronosilt-paper figures <paper directory>` writes the data and figures.

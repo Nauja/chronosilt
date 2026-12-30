@@ -15,7 +15,7 @@ mod viewport;
 
 pub use metrics::Metrics;
 pub use rng::Rng;
-pub use sim::{Agent, Collisions, Hit, MAX_AGENTS, Preset, Settings, Simulation, Tool};
+pub use sim::{Agent, Collisions, ETA, Hit, MAX_AGENTS, MAX_TURN, Preset, SPEED, Settings, Simulation, Tool};
 pub use viewport::Viewport;
 
 /// Runs the examples of the README as tests.

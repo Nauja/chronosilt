@@ -87,6 +87,7 @@ The simulation is written in Rust and runs in the browser as WebAssembly. After 
 | [`crates/core`](crates/core) | The simulation |
 | [`crates/web`](crates/web) | Its WebAssembly interface |
 | [`crates/pi2b`](crates/pi2b) | The Raspberry Pi firmware |
+| [`paper`](paper) | The research paper, and its [experiments](paper/code) |
 | [`src`](src) | The website: interface, WebGL drawing and sound |
 
 ## Run on a Raspberry Pi

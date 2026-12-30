@@ -32,7 +32,7 @@ let _sand: &[f32] = &simulation.field; // x and y of each cell, row by row
 | Type | Role |
 |---|---|
 | `Simulation` | The agents, the sand and the rules; also stirs, spawns agents and resizes the world |
-| `Settings` | Trail rotation, steering strength, memory decay and pointer tool |
+| `Settings` | Trail rotation, steering strength, memory decay, noise and pointer tool |
 | `Preset` | Starting layouts |
 | `Viewport` | Size of the world and of its grid, from the size of the screen |
 | `Clock` | Runs fixed steps from real time, whatever the frame rate |

@@ -8,12 +8,13 @@ use crate::{DT, Rng, Viewport};
 use alloc::{vec, vec::Vec};
 use core::f64::consts::PI;
 
-const V0: f64 = 0.28;
+/// Speed of agents, in world units per second.
+pub const SPEED: f64 = 0.28;
 const LOOK: f64 = 0.018;
-const ETA: f64 = 0.35;
-const SIGMA: f64 = 0.15;
-/// Steering-rate cap (rad/s): keeps the turning radius V0 / MAX_TURN at 2.5 grid cells or more.
-const MAX_TURN: f64 = 0.4 * 90.0 * V0;
+/// How much of a cell an agent overwrites with its heading, from 0 to 1.
+pub const ETA: f64 = 0.35;
+/// Steering-rate cap (rad/s): keeps the turning radius SPEED / MAX_TURN at 2.5 grid cells or more.
+pub const MAX_TURN: f64 = 0.4 * 90.0 * SPEED;
 
 /// An agent collides when it meets a trail at more than this angle, in radians.
 const HIT_ANGLE: f64 = 0.9;
@@ -68,6 +69,8 @@ pub struct Settings {
     pub alpha: f64,
     /// Memory decay: the part of a trace that is left after a step.
     pub decay: f64,
+    /// Angular noise, in rad/s^(1/2).
+    pub noise: f64,
     pub tool: Tool,
     /// Radius of the stir brush, in cells.
     pub brush: i32,
@@ -76,7 +79,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { omega: 0.55, alpha: 4.5, decay: 0.988, tool: Tool::Stir, brush: 5, collisions: Collisions::default() }
+        Self { omega: 0.55, alpha: 4.5, decay: 0.988, noise: 0.15, tool: Tool::Stir, brush: 5, collisions: Collisions::default() }
     }
 }
 
@@ -271,9 +274,9 @@ impl Simulation {
     pub fn step(&mut self) -> &[Hit] {
         let v = self.viewport;
         let (cols, rows) = (v.cols, v.rows);
-        let Settings { omega, alpha, decay, collisions, .. } = self.settings;
+        let Settings { omega, alpha, decay, noise, collisions, .. } = self.settings;
         let f = &mut self.field[..];
-        let noise_scale = SIGMA * sqrt(DT);
+        let noise_scale = noise * sqrt(DT);
 
         self.time += DT;
         let now = self.time;
@@ -324,7 +327,7 @@ impl Simulation {
             a.psi = libm::atan2(libm::sin(a.psi), libm::cos(a.psi));
 
             let (nhx, nhy) = (libm::cos(a.psi), libm::sin(a.psi));
-            let (next_x, next_y) = (a.x + V0 * nhx * DT, a.y + V0 * nhy * DT);
+            let (next_x, next_y) = (a.x + SPEED * nhx * DT, a.y + SPEED * nhy * DT);
             if !(0.0..v.width).contains(&next_x) || !(0.0..v.height).contains(&next_y) {
                 a.trail_len = 0;
             } else {
