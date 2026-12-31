@@ -21,7 +21,8 @@ const BLOCK: usize = 128;
 /// The notes that the ambient sound is split into, one for each direction of the sand.
 const NOTES: [f32; 4] = [130.81, 196.0, 293.66, 440.0];
 /// Pitch of a chime by its place in the world: two rows of four, in semitones from the recording.
-const CHORD: [i8; 8] = [-12, -8, -5, -1, 2, 6, 7, 11];
+/// None is deeper than this: a deep chime sounds like a church bell.
+const CHORD: [i8; 8] = [-5, -1, 2, 4, 2, 6, 7, 11];
 /// Most that a chime is out of tune, up or down, in semitones: no two sound exactly the same.
 const DETUNE: f64 = 0.12;
 /// Level of the chord, next to the chimes.

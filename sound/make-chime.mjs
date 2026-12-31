@@ -6,10 +6,10 @@
 import { writeFileSync } from 'node:fs';
 
 const RATE = 48000, SECONDS = 4.5, FADE = 0.5, PEAK = 0.45;
-/** The synth plays the chime from 12 semitones below this pitch to 11 above. */
-const PITCH = 261.63;
+/** The synth plays the chime from an octave below this pitch to an octave above. */
+const PITCH = 523.25;
 /** How much stronger and longer the high pitches are than in the table below: 0 is dark, and 1 is very bright. */
-const BRIGHTNESS = Number(process.argv[2] ?? 0.35);
+const BRIGHTNESS = Number(process.argv[2] ?? 0.15);
 /** Ratio to the pitch, level, seconds to lose 60 dB, and hertz between the two close pitches. */
 const PARTIALS = [
   [1, 0.85, 4.5, 0.35],
