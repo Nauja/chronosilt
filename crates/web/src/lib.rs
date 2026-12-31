@@ -204,7 +204,7 @@ pub extern "C" fn field() -> *const f32 {
     with(|s| s.simulation.field.as_ptr())
 }
 
-/// Seven `f64`: energy, north, east, south, west, curl, curl bias.
+/// Eight `f64`: energy, north, east, south, west, curl, curl bias, area.
 #[unsafe(no_mangle)]
 pub extern "C" fn measure() -> *const Metrics {
     with(|s| {

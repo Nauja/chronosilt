@@ -10,6 +10,8 @@ pub struct Metrics {
     pub curl: f64,
     /// Which way the sand turns, from -1 to 1.
     pub curl_bias: f64,
+    /// Size of the world. The same agents leave weaker sand in a larger one: `energy` and `quadrants` are averages.
+    pub area: f64,
 }
 
 impl Simulation {
@@ -44,6 +46,7 @@ impl Simulation {
             quadrants: quadrants.map(|sum| f64::min(1.0, sum * 4.0 / count)),
             curl: 1.0 - libm::exp(-(curl_abs / count) / 8.0),
             curl_bias: if curl_abs > 0.0 { curl_signed / curl_abs } else { 0.0 },
+            area: v.width * v.height,
         }
     }
 }

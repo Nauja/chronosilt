@@ -14,7 +14,7 @@ static SOUND: crate::Global<Sound> = crate::Global::new();
 
 #[derive(Default)]
 struct Sound {
-    /// WAV files: drone, chime and wind. Made of `u32` so that the samples are aligned.
+    /// WAV files: ambient, chime and wind. Made of `u32` so that the samples are aligned.
     files: [Vec<u32>; 3],
     mixer: Option<Mixer<'static>>,
     out: Vec<Frame>,
@@ -25,7 +25,7 @@ fn with_mixer<T: Default>(f: impl FnOnce(&mut Mixer<'static>) -> T) -> T {
 }
 
 /// Makes room for a WAV file of this many bytes, to write at the address returned.
-/// `file` is 0 for the drone, 1 for the chime and 2 for the wind.
+/// `file` is 0 for the ambient sound, 1 for the chime and 2 for the wind.
 #[unsafe(no_mangle)]
 pub extern "C" fn sound_file(file: usize, bytes: usize) -> *mut u32 {
     SOUND.with(Sound::default, |s| {
@@ -38,13 +38,13 @@ pub extern "C" fn sound_file(file: usize, bytes: usize) -> *mut u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn sound_init() -> u32 {
     SOUND.with(Sound::default, |s| {
-        let [drone, chime, wind] = core::mem::take(&mut s.files).map(|file| {
+        let [ambient, chime, wind] = core::mem::take(&mut s.files).map(|file| {
             // SAFETY: integers are valid bytes.
             let (_, bytes, _) = unsafe { file.leak().align_to::<u8>() };
             wav(bytes)
         });
-        s.mixer = match (drone, chime, wind) {
-            (Some(drone), Some(chime), Some(wind)) => Some(Mixer::new(Samples { drone, chime, wind })),
+        s.mixer = match (ambient, chime, wind) {
+            (Some(ambient), Some(chime), Some(wind)) => Some(Mixer::new(Samples { ambient, chime, wind })),
             _ => None,
         };
         s.mixer.is_some() as u32
@@ -61,8 +61,15 @@ pub extern "C" fn sound_update(
     west: f64,
     curl: f64,
     curl_bias: f64,
+    area: f64,
 ) {
-    with_mixer(|m| m.update(&Metrics { energy, quadrants: [north, east, south, west], curl, curl_bias }));
+    with_mixer(|m| m.update(&Metrics { energy, quadrants: [north, east, south, west], curl, curl_bias, area }));
+}
+
+/// Changes the volumes of everything, of the chimes and of the ambient chord: 1 by default, and 0 is silent.
+#[unsafe(no_mangle)]
+pub extern "C" fn sound_volumes(global: f64, chimes: f64, ambient: f64) {
+    with_mixer(|m| m.set_volumes(global as f32, chimes as f32, ambient as f32));
 }
 
 /// Plays a chime for a collision, as `hits` describes it. Returns 0 if too many are ringing.

@@ -46,12 +46,13 @@ if (import.meta.hot) import.meta.hot.accept(() => location.reload());
 export class Simulation {
   private constructor(private wasm: Exports) {}
 
-  static async load(): Promise<Simulation> {
+  /** The same seed, below 2^32, always gives the same simulation. It is random by default. */
+  static async load(seed?: number): Promise<Simulation> {
     const response = await fetch(wasmUrl);
     if (!response.ok) throw new Error(`Unable to load the simulation (HTTP ${response.status})`);
     const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
     const wasm = instance.exports as unknown as Exports;
-    const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+    const [high, low] = seed === undefined ? crypto.getRandomValues(new Uint32Array(2)) : [0, seed];
     wasm.init(700, 700, high, low);
     return new Simulation(wasm);
   }
@@ -100,7 +101,7 @@ export class Simulation {
   }
 
   measure(): SandMetrics {
-    const [energy, north, east, south, west, curl, curlBias] = new Float64Array(this.wasm.memory.buffer, this.wasm.measure(), 7);
-    return { energy, quadrants: [north, east, south, west], curl, curlBias };
+    const [energy, north, east, south, west, curl, curlBias, area] = new Float64Array(this.wasm.memory.buffer, this.wasm.measure(), 8);
+    return { energy, quadrants: [north, east, south, west], curl, curlBias, area };
   }
 }

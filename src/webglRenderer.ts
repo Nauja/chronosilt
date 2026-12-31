@@ -147,10 +147,10 @@ export class WebGLFieldRenderer {
     gl.bindVertexArray(null);
   }
 
-  /** Matches the resolution of the canvas to its size on the page. */
-  resize() {
+  /** Matches the resolution of the canvas to its size on the page, with `ratio` pixels per CSS pixel. */
+  resize(ratio = Math.min(window.devicePixelRatio || 1, 1.5)) {
     const rect = this.canvas.getBoundingClientRect(), cssWidth = Math.max(1, rect.width), cssHeight = Math.max(1, rect.height);
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5), pixelWidth = Math.max(1, Math.round(cssWidth * ratio)), pixelHeight = Math.max(1, Math.round(cssHeight * ratio));
+    const pixelWidth = Math.max(1, Math.round(cssWidth * ratio)), pixelHeight = Math.max(1, Math.round(cssHeight * ratio));
     if (pixelWidth !== this.pixelWidth || pixelHeight !== this.pixelHeight) {
       this.pixelWidth = this.canvas.width = pixelWidth; this.pixelHeight = this.canvas.height = pixelHeight; this.gl.viewport(0, 0, pixelWidth, pixelHeight);
     }

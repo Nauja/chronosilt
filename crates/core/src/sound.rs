@@ -18,14 +18,19 @@ pub type Frame = [f32; 2];
 const RATE: f32 = SAMPLE_RATE as f32;
 /// Frames computed at once. Filters only change between blocks, and levels go in a straight line in each.
 const BLOCK: usize = 128;
-/// The notes that the drone is split into, one for each direction of the sand.
+/// The notes that the ambient sound is split into, one for each direction of the sand.
 const NOTES: [f32; 4] = [130.81, 196.0, 293.66, 440.0];
 /// Pitch of a chime by its place in the world: two rows of four, in semitones from the recording.
 const CHORD: [i8; 8] = [-12, -8, -5, -1, 2, 6, 7, 11];
 /// Most that a chime is out of tune, up or down, in semitones: no two sound exactly the same.
 const DETUNE: f64 = 0.12;
+/// Level of the chord, next to the chimes.
+const CHORD_LEVEL: f32 = 0.225;
 /// Seconds that the chord takes to follow the sand (see `Smooth`).
 const CHORD_TIME: f32 = 1.5;
+/// The chord is louder in worlds larger than 1, by their area to this power. Without this, it would fade as the same
+/// agents spread out, and the chimes would cover it on a whole screen.
+const SPREAD: f64 = 1.12;
 /// The chord swells and fades this many times per second, like slow breathing, and loses this part of its level.
 const SWELL_RATE: f64 = 0.1;
 const SWELL_DEPTH: f64 = 0.25;
@@ -33,15 +38,22 @@ const SWELL_DEPTH: f64 = 0.25;
 const ECHO_DELAY: usize = SAMPLE_RATE as usize * 38 / 100;
 /// Frames between an echo and its own echo: browsers take one more block to feed it back.
 const ECHO_LOOP: usize = ECHO_DELAY + BLOCK;
-/// Frames of silence at the start of the recorded chime: 25 ms.
-const CHIME_START: u32 = SAMPLE_RATE / 40;
+/// The chord ducks under the chimes: it loses up to this part of its level, 6 dB, when they reach this one. It is
+/// about half the peak of a common chime, so that the chord comes back while the chime still rings.
+const DUCK_DEPTH: f32 = 0.5;
+const DUCK_LEVEL: f32 = 0.025;
+/// Seconds that the chord takes to duck, then to come back (see `Smooth`).
+const DUCK_TIME: f32 = 0.03;
+const UNDUCK_TIME: f32 = 0.3;
+/// Seconds to follow a change of volume without a click (see `Smooth`).
+const VOLUME_TIME: f32 = 0.05;
 /// Seconds to go silent or come back without a click.
 const FADE: f32 = 0.01;
 
 /// The recordings, in stereo.
 #[derive(Clone, Copy)]
 pub struct Samples<'a> {
-    pub drone: &'a [[i16; 2]],
+    pub ambient: &'a [[i16; 2]],
     pub chime: &'a [[i16; 2]],
     pub wind: &'a [[i16; 2]],
 }
@@ -85,14 +97,20 @@ pub struct Mixer<'a> {
     playing: bool,
     /// Volume of everything, to go silent without a click.
     level: f32,
+    /// Volume of everything that the user chose.
+    global_volume: Smooth,
+    chimes_volume: Smooth,
+    ambient_volume: Smooth,
+    /// Level of the chord under the chimes: 1 without any.
+    duck: Smooth,
 
-    drone_position: usize,
+    ambient_position: usize,
     notes: [Filter; 4],
     note_gains: [Smooth; 4],
-    drone_filter: Filter,
-    drone_cutoff: Smooth,
-    drone_resonance: Smooth,
-    drone_pan: Smooth,
+    ambient_filter: Filter,
+    ambient_cutoff: Smooth,
+    ambient_resonance: Smooth,
+    ambient_pan: Smooth,
 
     wind_position: usize,
     wind_fraction: f32,
@@ -116,13 +134,17 @@ impl<'a> Mixer<'a> {
             time: 0.0,
             playing: true,
             level: 1.0,
-            drone_position: 0,
+            global_volume: Smooth::new(1.0, VOLUME_TIME),
+            chimes_volume: Smooth::new(1.0, VOLUME_TIME),
+            ambient_volume: Smooth::new(1.0, VOLUME_TIME),
+            duck: Smooth::new(1.0, UNDUCK_TIME),
+            ambient_position: 0,
             notes: NOTES.map(|frequency| Filter::band_pass(frequency, 3.2)),
             note_gains: [Smooth::new(0.0, CHORD_TIME); 4],
-            drone_filter: Filter::default(),
-            drone_cutoff: Smooth::new(300.0, CHORD_TIME),
-            drone_resonance: Smooth::new(0.8, CHORD_TIME),
-            drone_pan: Smooth::new(0.0, 0.3),
+            ambient_filter: Filter::default(),
+            ambient_cutoff: Smooth::new(300.0, CHORD_TIME),
+            ambient_resonance: Smooth::new(0.8, CHORD_TIME),
+            ambient_pan: Smooth::new(0.0, 0.3),
             wind_position: 0,
             wind_fraction: 0.0,
             wind_filter: Filter::default(),
@@ -130,7 +152,8 @@ impl<'a> Mixer<'a> {
             wind_cutoff: Smooth::new(220.0, 0.075),
             wind_speed: Smooth::new(1.0, 0.075),
             wind_pan: Smooth::new(0.0, 0.09),
-            chimes: Vec::with_capacity(MAX_CHIMES),
+            // Twice as many, for those that fade.
+            chimes: Vec::with_capacity(MAX_CHIMES * 2),
             rng: Rng::new(0),
             echo: vec![[0.0; 2]; ECHO_LOOP],
             echo_position: 0,
@@ -142,17 +165,25 @@ impl<'a> Mixer<'a> {
         self.playing = playing;
     }
 
+    /// Changes the volumes of everything, of the chimes and of the ambient chord. They are 1 by default, and 0 is silent.
+    pub fn set_volumes(&mut self, global: f32, chimes: f32, ambient: f32) {
+        self.global_volume.target = global.max(0.0);
+        self.chimes_volume.target = chimes.max(0.0);
+        self.ambient_volume.target = ambient.max(0.0);
+    }
+
     /// Makes the ambient chord follow the sand.
     pub fn update(&mut self, metrics: &Metrics) {
         let energy = libm::sqrt(f64::max(0.0, metrics.energy));
+        let spread = libm::pow(metrics.area.max(1.0), SPREAD);
         for (gain, quadrant) in self.note_gains.iter_mut().zip(metrics.quadrants) {
-            gain.target = (quadrant * (0.08 + energy * 0.42)).clamp(0.0, 0.42) as f32;
+            gain.target = (quadrant * (0.08 + energy * 0.42) * spread).clamp(0.0, 0.42) as f32;
         }
         let curl = metrics.curl.clamp(0.0, 1.0);
-        self.drone_cutoff.target = (300.0 + 600.0 * curl) as f32;
-        self.drone_resonance.target = (0.8 + 1.4 * curl) as f32;
+        self.ambient_cutoff.target = (300.0 + 600.0 * curl) as f32;
+        self.ambient_resonance.target = (0.8 + 1.4 * curl) as f32;
         let shimmer = libm::sin(self.time * 2.1) * 0.18 * curl;
-        self.drone_pan.target = (metrics.curl_bias * 0.12 * curl + shimmer).clamp(-0.3, 0.3) as f32;
+        self.ambient_pan.target = (metrics.curl_bias * 0.12 * curl + shimmer).clamp(-0.3, 0.3) as f32;
     }
 
     /// Plays a chime for an event at (x, y) from 0 to 1, louder with strength (0 to 1).
@@ -165,17 +196,25 @@ impl<'a> Mixer<'a> {
     /// Plays a chime about this many semitones from the recording (-24 to 24), from the left (x = 0) to the right (1).
     /// Returns whether it was played.
     pub fn note(&mut self, semitones: i8, x: f64, strength: f64) -> bool {
-        if !self.playing || self.chimes.len() >= MAX_CHIMES {
+        if !self.playing {
             return false;
+        }
+        let ringing = self.chimes.iter().filter(|chime| !chime.fades);
+        if ringing.count() >= MAX_CHIMES {
+            // It takes the place of the one that is the closest to its end, if that one is quiet enough.
+            let last = self.chimes.iter_mut().filter(|chime| !chime.fades).max_by_key(|chime| chime.position);
+            match last {
+                Some(chime) if chime.position >= Chime::QUIET => chime.fades = true,
+                _ => return false,
+            }
         }
         let detune = (self.rng.random() * 2.0 - 1.0) * DETUNE;
         let semitones = semitones.clamp(-24, 24) as f32 + detune as f32;
         self.chimes.push(Chime {
-            position: CHIME_START * Chime::ONE,
+            position: 0,
+            fades: false,
             speed: (libm::exp2f(semitones / 12.0) * Chime::ONE as f32 + 0.5) as u32,
-            age: 0,
-            level: Chime::QUIET,
-            loudest: 0.06 + 0.16 * libm::sqrt(strength.clamp(0.0, 1.0)) as f32,
+            level: 0.03 + 0.08 * libm::sqrt(strength.clamp(0.0, 1.0)) as f32,
             pan: pan((x * 2.0 - 1.0).clamp(-1.0, 1.0) as f32),
         });
         true
@@ -198,8 +237,13 @@ impl<'a> Mixer<'a> {
                 continue;
             }
             self.add_chimes(block);
-            self.add_drone(block);
+            self.add_ambient(block);
             self.add_wind(block);
+            let (mut volume, step) = self.global_volume.advance(block.len());
+            for frame in block.iter_mut() {
+                volume += step;
+                *frame = frame.map(|v| v * volume);
+            }
             self.time += block.len() as f64 / SAMPLE_RATE as f64;
 
             let step = if self.playing { 1.0 } else { -1.0 } / (FADE * RATE);
@@ -215,6 +259,7 @@ impl<'a> Mixer<'a> {
     /// Adds the chimes and their echoes to an empty block.
     fn add_chimes(&mut self, out: &mut [Frame]) {
         self.chimes.retain_mut(|chime| chime.add(self.samples.chime, out));
+        let (mut volume, step) = self.chimes_volume.advance(out.len());
         for frame in out {
             let heard = self.echo_position + (ECHO_LOOP - ECHO_DELAY);
             let echo = self.echo[if heard < ECHO_LOOP { heard } else { heard - ECHO_LOOP }];
@@ -223,6 +268,9 @@ impl<'a> Mixer<'a> {
                 *late = Some(frame[side] + *late * 0.26).filter(|v| v.abs() > 1e-9).unwrap_or(0.0);
                 frame[side] += echo[side] * 0.22;
             }
+            // After the echoes, so that they follow it too.
+            volume += step;
+            *frame = frame.map(|v| v * volume);
             self.echo_position += 1;
             if self.echo_position == ECHO_LOOP {
                 self.echo_position = 0;
@@ -230,14 +278,23 @@ impl<'a> Mixer<'a> {
         }
     }
 
-    fn add_drone(&mut self, out: &mut [Frame]) {
+    /// Moves the chord down or up, for a block that only has the chimes.
+    fn duck_under(&mut self, chimes: &[Frame]) {
+        let loudest = chimes.iter().flatten().fold(0.0, |max: f32, v| max.max(v.abs()));
+        self.duck.target = 1.0 - DUCK_DEPTH * (loudest / DUCK_LEVEL).min(1.0);
+        self.duck.time = if self.duck.target < self.duck.value { DUCK_TIME } else { UNDUCK_TIME };
+        self.duck.advance(chimes.len());
+    }
+
+    /// Adds the chord to a block that only has the chimes.
+    fn add_ambient(&mut self, out: &mut [Frame]) {
         let count = out.len();
         let mut input = [[0.0; 2]; BLOCK];
         for frame in &mut input[..count] {
-            *frame = self.samples.drone[self.drone_position].map(level);
-            self.drone_position += 1;
-            if self.drone_position == self.samples.drone.len() {
-                self.drone_position = 0;
+            *frame = self.samples.ambient[self.ambient_position].map(level);
+            self.ambient_position += 1;
+            if self.ambient_position == self.samples.ambient.len() {
+                self.ambient_position = 0;
             }
         }
         let mut sum = [[0.0; 2]; BLOCK];
@@ -250,14 +307,17 @@ impl<'a> Mixer<'a> {
                 sum[1] += note[1] * gain;
             }
         }
-        let (cutoff, resonance) = (self.drone_cutoff.middle(count), self.drone_resonance.middle(count));
-        self.drone_filter.set_low_pass(cutoff, resonance);
-        let mut pan = PanRamp::new(&mut self.drone_pan, count);
-        let mut volume = 0.45 * swell(self.time);
-        let step = (0.45 * swell(self.time + count as f64 / SAMPLE_RATE as f64) - volume) / count as f32;
+        let (cutoff, resonance) = (self.ambient_cutoff.middle(count), self.ambient_resonance.middle(count));
+        self.ambient_filter.set_low_pass(cutoff, resonance);
+        let mut pan = PanRamp::new(&mut self.ambient_pan, count);
+        let mut volume = CHORD_LEVEL * swell(self.time) * self.ambient_volume.value * self.duck.value;
+        self.ambient_volume.advance(count);
+        self.duck_under(out);
+        let end = CHORD_LEVEL * swell(self.time + count as f64 / SAMPLE_RATE as f64) * self.ambient_volume.value * self.duck.value;
+        let step = (end - volume) / count as f32;
         for (frame, out) in sum[..count].iter().zip(out) {
             volume += step;
-            pan.add(self.drone_filter.apply(*frame).map(|v| v * volume), out);
+            pan.add(self.ambient_filter.apply(*frame).map(|v| v * volume), out);
         }
     }
 
@@ -300,45 +360,39 @@ fn swell(time: f64) -> f32 {
 /// A chime that is ringing.
 struct Chime {
     /// Position in the recording, and how much it advances per frame, in units of `1 / ONE` frame.
-    position: u32,
+    position: u64,
     speed: u32,
-    /// Frames played.
-    age: u32,
+    /// Whether it goes silent, to leave its place to another one.
+    fades: bool,
     level: f32,
-    loudest: f32,
     pan: Pan,
 }
 
 impl Chime {
     const ONE: u32 = 1 << 15;
-    /// The level it starts from and ends at.
-    const QUIET: f32 = 0.0001;
-    /// Frames to get to the loudest level, then to `QUIET`. The slow start softens the knock of the recording.
-    const ATTACK: u32 = SAMPLE_RATE / 20;
-    const DECAY: u32 = SAMPLE_RATE * 139 / 100;
+    /// The part of `position` below one frame.
+    const FRACTION: u64 = Self::ONE as u64 - 1;
+
+    /// The position from which another chime can take its place: one second into the recording.
+    const QUIET: u64 = SAMPLE_RATE as u64 * Self::ONE as u64;
+    /// What is left of the level after each frame, to go silent.
+    const FADE: f32 = 0.997;
 
     /// Adds the next frames to `out`. Returns whether there are more after them.
     fn add(&mut self, samples: &[[i16; 2]], out: &mut [Frame]) -> bool {
-        let rise = (self.loudest - Self::QUIET) / Self::ATTACK as f32;
-        let fall = libm::expf(libm::logf(Self::QUIET / self.loudest) / Self::DECAY as f32);
         for out in out {
-            let index = (self.position / Self::ONE) as usize;
+            let index = (self.position / Self::ONE as u64) as usize;
             let Some(&sample) = samples.get(index) else { return false };
             let next = samples.get(index + 1).copied().unwrap_or(sample);
-            let fraction = (self.position % Self::ONE) as f32 / Self::ONE as f32;
+            let fraction = (self.position & Self::FRACTION) as f32 / Self::ONE as f32;
             self.pan.add(between(sample, next, fraction).map(|v| v * self.level), out);
-            self.position += self.speed;
-            self.age += 1;
-            if self.age <= Self::ATTACK {
-                self.level += rise;
-            } else if self.age <= Self::ATTACK + Self::DECAY {
-                self.level *= fall;
-            } else {
-                // Low chimes get here before the end of the recording. They would only keep others from ringing.
-                return false;
+            self.position += self.speed as u64;
+            if self.fades {
+                self.level *= Self::FADE;
             }
         }
-        true
+        // Too quiet to hear.
+        self.level > 1e-5
     }
 }
 
@@ -492,13 +546,13 @@ mod tests {
             }
             wave
         };
-        Samples { drone: &WAVE, chime: &WAVE, wind: &WAVE }
+        Samples { ambient: &WAVE, chime: &WAVE, wind: &WAVE }
     }
 
     #[test]
     fn a_chime_rings_echoes_and_ends() {
         let mut mixer = Mixer::new(samples());
-        let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize * 3 / 2];
+        let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize * 2];
         mixer.render(&mut out);
         assert_eq!(loudest(&out), 0.0);
         // On the left, so the right side stays silent.
@@ -536,9 +590,117 @@ mod tests {
     }
 
     #[test]
+    fn the_chord_makes_up_for_larger_worlds() {
+        let gain = |area, quadrant| {
+            let mut mixer = Mixer::new(samples());
+            mixer.update(&Metrics { energy: 0.05, quadrants: [quadrant; 4], area, ..Metrics::default() });
+            mixer.note_gains[0].target
+        };
+        assert_eq!(gain(0.4, 0.1), gain(1.0, 0.1));
+        assert!((gain(4.0, 0.1) / gain(1.0, 0.1) - 4.72).abs() < 0.01);
+        // There is a limit.
+        assert_eq!(gain(100.0, 1.0), 0.42);
+    }
+
+    #[test]
+    fn each_volume_only_changes_its_own_sound() {
+        let play = |chimes, ambient, with_chime: bool, with_ambient: bool| {
+            let mut mixer = Mixer::new(samples());
+            mixer.set_volumes(1.0, chimes, ambient);
+            let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize];
+            // Time to reach the volumes.
+            mixer.render(&mut out);
+            if with_ambient {
+                mixer.update(&Metrics { energy: 1.0, quadrants: [1.0; 4], area: 1.0, ..Metrics::default() });
+            }
+            if with_chime {
+                mixer.note(0, 0.5, 1.0);
+            }
+            mixer.render(&mut out);
+            loudest(&out)
+        };
+        let (chime, ambient) = (play(1.0, 1.0, true, false), play(1.0, 1.0, false, true));
+        assert!(chime > 0.01 && ambient > 0.01, "{chime} {ambient}");
+        assert!((play(0.5, 1.0, true, false) / chime - 0.5).abs() < 0.001);
+        assert!((play(1.0, 2.0, false, true) / ambient - 2.0).abs() < 0.001);
+        assert!(play(0.0, 1.0, true, false) < 1e-6 && play(1.0, 0.0, false, true) < 1e-6);
+        assert_eq!(play(0.0, 1.0, false, true), ambient);
+        assert_eq!(play(1.0, 0.0, true, false), chime);
+    }
+
+    #[test]
+    fn the_chord_ducks_under_a_chime_then_comes_back() {
+        // The level of the chord every 10 ms, for a chime after 1 s.
+        let ducks = |strength, volume| {
+            let mut mixer = Mixer::new(samples());
+            mixer.set_volumes(1.0, volume, 1.0);
+            let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize / 100];
+            let mut levels = vec![];
+            for i in 0..500 {
+                if i == 100 {
+                    mixer.note(0, 0.5, strength);
+                }
+                mixer.render(&mut out);
+                levels.push(mixer.duck.value);
+            }
+            levels
+        };
+        let levels = ducks(1.0, 1.0);
+        assert_eq!(levels[99], 1.0);
+        let lowest = levels.iter().copied().fold(1.0, f32::min);
+        assert!((0.5..0.55).contains(&lowest), "{lowest}");
+        assert!(levels[115] < 0.6 && levels[499] > 0.95, "{} {}", levels[115], levels[499]);
+        // Without a sudden change.
+        assert!(levels.windows(2).all(|w| (w[1] - w[0]).abs() < 0.2));
+        // Chimes that are not heard do not count.
+        assert!(ducks(1.0, 0.0)[100..].iter().all(|&level| level > 0.99));
+    }
+
+    #[test]
+    fn the_global_volume_changes_everything() {
+        let play = |global| {
+            let mut mixer = Mixer::new(samples());
+            mixer.set_volumes(global, 1.0, 1.0);
+            let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize];
+            // Time to reach the volume.
+            mixer.render(&mut out);
+            mixer.update(&Metrics { energy: 1.0, quadrants: [1.0; 4], area: 1.0, ..Metrics::default() });
+            mixer.brush(1.0, 0.5);
+            mixer.note(0, 0.5, 1.0);
+            mixer.render(&mut out);
+            out
+        };
+        let normal = play(1.0);
+        for volume in [0.0, 0.5, 2.0] {
+            let same = play(volume).iter().flatten().zip(normal.iter().flatten()).all(|(v, n)| (v - n * volume).abs() < 1e-5);
+            assert!(same, "{volume}");
+        }
+    }
+
+    #[test]
+    fn a_new_chime_takes_the_place_of_a_quiet_one() {
+        static LONG: [[i16; 2]; 400_000] = [[8000; 2]; 400_000];
+        let mut mixer = Mixer::new(Samples { chime: &LONG, ..samples() });
+        while mixer.note(0, 0.5, 1.0) {}
+        let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize / 2];
+        mixer.render(&mut out);
+        assert!(!mixer.note(0, 0.5, 1.0));
+        mixer.render(&mut out);
+        mixer.render(&mut out);
+        assert!(mixer.note(0, 0.5, 1.0));
+        mixer.render(&mut out);
+        assert_eq!(mixer.chimes.len(), MAX_CHIMES);
+        // They all end, even when the recording is long.
+        for _ in 0..20 {
+            mixer.render(&mut out);
+        }
+        assert!(mixer.chimes.is_empty());
+    }
+
+    #[test]
     fn it_goes_silent_and_continues() {
         let mut mixer = Mixer::new(samples());
-        mixer.update(&Metrics { energy: 1.0, quadrants: [1.0; 4], curl: 1.0, curl_bias: 0.5 });
+        mixer.update(&Metrics { energy: 1.0, quadrants: [1.0; 4], curl: 1.0, curl_bias: 0.5, area: 1.0 });
         mixer.brush(1.0, 0.8);
         let mut out = vec![[0.0; 2]; 20_000];
         mixer.render(&mut out);

@@ -15,6 +15,7 @@ class SoundProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data: [type, ...values] }) => {
       if (type === 'update') this.wasm.sound_update(...values);
       else if (type === 'brush') this.wasm.sound_brush(...values);
+      else if (type === 'volumes') this.wasm.sound_volumes(...values);
       else if (type === 'chime') {
         const [agent, x, y, strength] = values;
         if (this.wasm.sound_chime(x, y, strength)) this.port.postMessage(agent);

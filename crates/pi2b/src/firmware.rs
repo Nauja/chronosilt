@@ -31,7 +31,7 @@ const CHIME_STRENGTH: f64 = 0.1;
 /// The recordings of the website, at an address that suits 16-bit numbers.
 #[repr(align(4))]
 struct Aligned<T: ?Sized>(T);
-static DRONE: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-drone.wav"));
+static AMBIENT: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-ambient.wav"));
 static CHIME: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-chime.wav"));
 static WIND: &Aligned<[u8]> = &Aligned(*include_bytes!("../../../public/gyre-wind.wav"));
 
@@ -70,7 +70,7 @@ struct Audio {
 impl Audio {
     fn new() -> Self {
         let samples = |file| wav(file).expect("unknown sound format");
-        let samples = Samples { drone: samples(&DRONE.0), chime: samples(&CHIME.0), wind: samples(&WIND.0) };
+        let samples = Samples { ambient: samples(&AMBIENT.0), chime: samples(&CHIME.0), wind: samples(&WIND.0) };
         let mut mixer = Mixer::new(samples);
         mixer.set_playing(SOUND);
         let output = sound::Output::new();

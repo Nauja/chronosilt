@@ -68,10 +68,13 @@ The paper covers the theory, the measurements, the limitations and the full list
 | Steering Strength (α) | How strongly agents follow traces |
 | Memory Decay (λ) | How long traces last; higher values last longer |
 | Agent Count (N) | Number of agents |
+| Global Volume | Volume of all sounds |
+| Chime Volume | Volume of the chimes and their echoes |
+| Ambient Volume | Volume of the ambient chord |
 | Chime Radius | How far around a chime other agents stay silent; higher values play fewer chimes |
 | Chime Angle | How sharply an agent has to run into a trail to play a chime; higher values play fewer chimes |
 
-**Sound** is off by default; turn it on with the speaker button. The sand's strength and directions shape an ambient chord. It changes slowly, to be relaxing. A chime rings when agents run into a trail that crosses their path, louder for harder collisions, and stirring adds wind.
+**Sound** is off by default; turn it on with the speaker button. The sand's strength and directions shape an ambient chord. It changes slowly, to be relaxing. A chime rings when agents run into a trail that crosses their path, louder for harder collisions, and stirring adds wind. The chord dips under each chime, then comes back.
 
 ## Run locally
 
@@ -90,6 +93,7 @@ The simulation and its sound are written in Rust and run in the browser as WebAs
 | [`crates/web`](crates/web) | Their WebAssembly interface |
 | [`crates/pi2b`](crates/pi2b) | The Raspberry Pi firmware |
 | [`paper`](paper) | The research paper, and its [experiments](paper/code) |
+| [`sound`](sound) | The script that makes the sound of the chimes |
 | [`src`](src) | The website: interface and WebGL drawing |
 
 ## Run on a Raspberry Pi

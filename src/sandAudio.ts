@@ -9,12 +9,14 @@ export type SandMetrics = {
   quadrants: [number, number, number, number];
   curl: number;
   curlBias: number;
+  /** Size of the world. */
+  area: number;
 };
 
 /** The rate of the recordings, and the only one that the Rust code knows. Browsers convert it for the device. */
 const SAMPLE_RATE = 48000;
 /** In the order of `sound_file` in crates/web/src/sound.rs. */
-const RECORDINGS = ['gyre-drone.wav', 'gyre-chime.wav', 'gyre-wind.wav'];
+const RECORDINGS = ['gyre-ambient.wav', 'gyre-chime.wav', 'gyre-wind.wav'];
 
 async function download(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url);
@@ -26,6 +28,7 @@ export class SandAudio {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private loading: Promise<void> | null = null;
+  private volumes: [global: number, chimes: number, ambient: number] = [1, 1, 1];
 
   /** `onChime` gets the agent of each collision that plays a chime: not all do, when many are ringing. */
   constructor(private readonly baseUrl: string, private readonly onChime: (agent: number) => void) {}
@@ -57,10 +60,17 @@ export class SandAudio {
     node.port.onmessage = ({ data: agent }) => this.onChime(agent);
     node.connect(context.destination);
     this.node = node;
+    this.setVolumes(...this.volumes);
   }
 
   pause() {
     return this.context ? this.context.suspend() : Promise.resolve();
+  }
+
+  /** 1 is the normal volume, and 0 is silent. Can be called at any time, even before `start`. */
+  setVolumes(global: number, chimes: number, ambient: number) {
+    this.volumes = [global, chimes, ambient];
+    this.node?.port.postMessage(['volumes', global, chimes, ambient]);
   }
 
   /** Messages wait while the sound is paused, and would all be heard at once when it continues: drop them instead. */
@@ -69,7 +79,7 @@ export class SandAudio {
   }
 
   /** Makes the ambient chord follow the sand. */
-  update({ energy, quadrants, curl, curlBias }: SandMetrics) { this.send('update', energy, ...quadrants, curl, curlBias); }
+  update({ energy, quadrants, curl, curlBias, area }: SandMetrics) { this.send('update', energy, ...quadrants, curl, curlBias, area); }
   /** Plays a chime for a collision, unless too many are ringing. */
   chime({ agent, x, y, strength }: Hit) { this.send('chime', agent, x, y, strength); }
   /** Makes wind for a brush at x, from 0 to 1, that covers this part of the canvas per second. */
