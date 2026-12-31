@@ -55,22 +55,22 @@ const TITLE: [&[u8; TITLE_WIDTH]; GLYPH_ROWS] = [
 pub struct Note {
     /// The middle of the letter, in dots from the left of the title.
     letter: usize,
-    /// Pitches that ring together, in semitones above the recording.
-    pub pitches: &'static [u8],
+    /// Pitches that ring together, in semitones from the recording.
+    pub pitches: &'static [i8],
 }
 
 /// The tune goes up with each word, and ends on a chord.
 const JINGLE: [Note; 10] = [
-    Note { letter: 2, pitches: &[0] },
-    Note { letter: 8, pitches: &[4] },
-    Note { letter: 14, pitches: &[7] },
-    Note { letter: 20, pitches: &[11] },
-    Note { letter: 26, pitches: &[7] },
-    Note { letter: 32, pitches: &[14] },
-    Note { letter: 41, pitches: &[11] },
-    Note { letter: 46, pitches: &[14] },
-    Note { letter: 51, pitches: &[18] },
-    Note { letter: 57, pitches: &[0, 7, 12, 16, 19, 24] },
+    Note { letter: 2, pitches: &[-12] },
+    Note { letter: 8, pitches: &[-8] },
+    Note { letter: 14, pitches: &[-5] },
+    Note { letter: 20, pitches: &[-1] },
+    Note { letter: 26, pitches: &[-5] },
+    Note { letter: 32, pitches: &[2] },
+    Note { letter: 41, pitches: &[-1] },
+    Note { letter: 46, pitches: &[2] },
+    Note { letter: 51, pitches: &[6] },
+    Note { letter: 57, pitches: &[-12, -5, 0, 4, 7, 12] },
 ];
 /// Time an agent glows for a note.
 const GLOW: f64 = 0.45;

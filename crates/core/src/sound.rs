@@ -1,9 +1,9 @@
-//! The sound of the simulation, for platforms that have no Web Audio.
+//! The sound of the simulation, made from recordings. It is meant to be relaxing: slow changes, soft attacks
+//! and few high frequencies.
 //!
-//! This is `src/sandAudio.ts` of the website without the browser: the same recordings go through the same
-//! filters, computed the way the Web Audio specification defines them. Keep both in step.
+//! Filters and pans are computed the way the Web Audio specification defines them.
 
-use crate::Metrics;
+use crate::{Metrics, Rng};
 use alloc::{vec, vec::Vec};
 use core::f32::consts::{FRAC_PI_2, TAU};
 
@@ -20,8 +20,15 @@ const RATE: f32 = SAMPLE_RATE as f32;
 const BLOCK: usize = 128;
 /// The notes that the drone is split into, one for each direction of the sand.
 const NOTES: [f32; 4] = [130.81, 196.0, 293.66, 440.0];
-/// Pitch of a chime by its place in the world: two rows of four, in semitones.
-const CHORD: [u8; 8] = [0, 4, 7, 11, 14, 18, 19, 23];
+/// Pitch of a chime by its place in the world: two rows of four, in semitones from the recording.
+const CHORD: [i8; 8] = [-12, -8, -5, -1, 2, 6, 7, 11];
+/// Most that a chime is out of tune, up or down, in semitones: no two sound exactly the same.
+const DETUNE: f64 = 0.12;
+/// Seconds that the chord takes to follow the sand (see `Smooth`).
+const CHORD_TIME: f32 = 1.5;
+/// The chord swells and fades this many times per second, like slow breathing, and loses this part of its level.
+const SWELL_RATE: f64 = 0.1;
+const SWELL_DEPTH: f64 = 0.25;
 /// Frames between a chime and its echo: 0.38 seconds.
 const ECHO_DELAY: usize = SAMPLE_RATE as usize * 38 / 100;
 /// Frames between an echo and its own echo: browsers take one more block to feed it back.
@@ -96,6 +103,7 @@ pub struct Mixer<'a> {
     wind_pan: Smooth,
 
     chimes: Vec<Chime>,
+    rng: Rng,
     /// The last `ECHO_LOOP` frames that echo, and the place of the oldest one.
     echo: Vec<Frame>,
     echo_position: usize,
@@ -110,10 +118,10 @@ impl<'a> Mixer<'a> {
             level: 1.0,
             drone_position: 0,
             notes: NOTES.map(|frequency| Filter::band_pass(frequency, 3.2)),
-            note_gains: [Smooth::new(0.0, 0.18); 4],
+            note_gains: [Smooth::new(0.0, CHORD_TIME); 4],
             drone_filter: Filter::default(),
-            drone_cutoff: Smooth::new(300.0, 0.24),
-            drone_resonance: Smooth::new(0.8, 0.24),
+            drone_cutoff: Smooth::new(300.0, CHORD_TIME),
+            drone_resonance: Smooth::new(0.8, CHORD_TIME),
             drone_pan: Smooth::new(0.0, 0.3),
             wind_position: 0,
             wind_fraction: 0.0,
@@ -123,6 +131,7 @@ impl<'a> Mixer<'a> {
             wind_speed: Smooth::new(1.0, 0.075),
             wind_pan: Smooth::new(0.0, 0.09),
             chimes: Vec::with_capacity(MAX_CHIMES),
+            rng: Rng::new(0),
             echo: vec![[0.0; 2]; ECHO_LOOP],
             echo_position: 0,
         }
@@ -140,7 +149,7 @@ impl<'a> Mixer<'a> {
             gain.target = (quadrant * (0.08 + energy * 0.42)).clamp(0.0, 0.42) as f32;
         }
         let curl = metrics.curl.clamp(0.0, 1.0);
-        self.drone_cutoff.target = (300.0 + 1500.0 * curl) as f32;
+        self.drone_cutoff.target = (300.0 + 600.0 * curl) as f32;
         self.drone_resonance.target = (0.8 + 1.4 * curl) as f32;
         let shimmer = libm::sin(self.time * 2.1) * 0.18 * curl;
         self.drone_pan.target = (metrics.curl_bias * 0.12 * curl + shimmer).clamp(-0.3, 0.3) as f32;
@@ -153,15 +162,17 @@ impl<'a> Mixer<'a> {
         self.note(CHORD[zone(y, 2) * 4 + zone(x, 4)], x, strength)
     }
 
-    /// Plays a chime this many semitones above the recording (up to 24), from the left (x = 0) to the right (1).
+    /// Plays a chime about this many semitones from the recording (-24 to 24), from the left (x = 0) to the right (1).
     /// Returns whether it was played.
-    pub fn note(&mut self, semitones: u8, x: f64, strength: f64) -> bool {
+    pub fn note(&mut self, semitones: i8, x: f64, strength: f64) -> bool {
         if !self.playing || self.chimes.len() >= MAX_CHIMES {
             return false;
         }
+        let detune = (self.rng.random() * 2.0 - 1.0) * DETUNE;
+        let semitones = semitones.clamp(-24, 24) as f32 + detune as f32;
         self.chimes.push(Chime {
             position: CHIME_START * Chime::ONE,
-            speed: (libm::exp2f(semitones.min(24) as f32 / 12.0) * Chime::ONE as f32 + 0.5) as u32,
+            speed: (libm::exp2f(semitones / 12.0) * Chime::ONE as f32 + 0.5) as u32,
             age: 0,
             level: Chime::QUIET,
             loudest: 0.06 + 0.16 * libm::sqrt(strength.clamp(0.0, 1.0)) as f32,
@@ -242,8 +253,11 @@ impl<'a> Mixer<'a> {
         let (cutoff, resonance) = (self.drone_cutoff.middle(count), self.drone_resonance.middle(count));
         self.drone_filter.set_low_pass(cutoff, resonance);
         let mut pan = PanRamp::new(&mut self.drone_pan, count);
+        let mut volume = 0.45 * swell(self.time);
+        let step = (0.45 * swell(self.time + count as f64 / SAMPLE_RATE as f64) - volume) / count as f32;
         for (frame, out) in sum[..count].iter().zip(out) {
-            pan.add(self.drone_filter.apply(frame.map(|v| v * 0.45)), out);
+            volume += step;
+            pan.add(self.drone_filter.apply(*frame).map(|v| v * volume), out);
         }
     }
 
@@ -277,6 +291,12 @@ impl<'a> Mixer<'a> {
     }
 }
 
+/// Level of the chord at this time: starts at 1, and never goes above.
+fn swell(time: f64) -> f32 {
+    let phase = time * SWELL_RATE * core::f64::consts::TAU;
+    (1.0 - SWELL_DEPTH * 0.5 * (1.0 - libm::cos(phase))) as f32
+}
+
 /// A chime that is ringing.
 struct Chime {
     /// Position in the recording, and how much it advances per frame, in units of `1 / ONE` frame.
@@ -293,8 +313,8 @@ impl Chime {
     const ONE: u32 = 1 << 15;
     /// The level it starts from and ends at.
     const QUIET: f32 = 0.0001;
-    /// Frames to get to the loudest level, then to `QUIET`.
-    const ATTACK: u32 = SAMPLE_RATE / 100;
+    /// Frames to get to the loudest level, then to `QUIET`. The slow start softens the knock of the recording.
+    const ATTACK: u32 = SAMPLE_RATE / 20;
     const DECAY: u32 = SAMPLE_RATE * 139 / 100;
 
     /// Adds the next frames to `out`. Returns whether there are more after them.
@@ -313,6 +333,9 @@ impl Chime {
                 self.level += rise;
             } else if self.age <= Self::ATTACK + Self::DECAY {
                 self.level *= fall;
+            } else {
+                // Low chimes get here before the end of the recording. They would only keep others from ringing.
+                return false;
             }
         }
         true
@@ -475,7 +498,7 @@ mod tests {
     #[test]
     fn a_chime_rings_echoes_and_ends() {
         let mut mixer = Mixer::new(samples());
-        let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize];
+        let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize * 3 / 2];
         mixer.render(&mut out);
         assert_eq!(loudest(&out), 0.0);
         // On the left, so the right side stays silent.
@@ -494,6 +517,22 @@ mod tests {
     fn there_is_a_limit_to_chimes() {
         let mut mixer = Mixer::new(samples());
         assert_eq!((0..100).filter(|_| mixer.chime(0.5, 0.5, 1.0)).count(), MAX_CHIMES);
+    }
+
+    #[test]
+    fn chimes_are_slightly_out_of_tune() {
+        let mut mixer = Mixer::new(samples());
+        while mixer.note(0, 0.5, 1.0) {}
+        let cents = |chime: &Chime| 1200.0 * libm::log2(chime.speed as f64 / Chime::ONE as f64);
+        let (low, high) = mixer.chimes.iter().map(cents).fold((0.0, 0.0), |(l, h), c| (f64::min(l, c), f64::max(h, c)));
+        assert!((-12.1..-6.0).contains(&low) && (6.0..12.1).contains(&high), "{low} to {high}");
+    }
+
+    #[test]
+    fn the_chord_swells_slowly() {
+        assert_eq!(swell(0.0), 1.0);
+        assert!((swell(5.0) - 0.75).abs() < 1e-6);
+        assert!((swell(10.0) - 1.0).abs() < 1e-6);
     }
 
     #[test]

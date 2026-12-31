@@ -11,7 +11,7 @@ function App({ simulation }: { simulation: Simulation }) {
   const canvas = useRef<HTMLCanvasElement>(null), canvasStage = useRef<HTMLElement>(null), raf = useRef(0);
   const brush = useRef<{ down: boolean; x: number; time: number } | null>(null);
   const [playing, setPlaying] = useState(true), [preset, setPreset] = useState<Preset>('Spontaneous Whirlpools'), [tool, setTool] = useState<Tool>('Stir Vortex'), [brushSize, setBrushSize] = useState(5);
-  const [omega, setOmega] = useState(.55), [alpha, setAlpha] = useState(4.5), [decay, setDecay] = useState(.988), [count, setCount] = useState(350), [fps, setFps] = useState(0);
+  const [omega, setOmega] = useState(.55), [alpha, setAlpha] = useState(4.5), [decay, setDecay] = useState(.988), [count, setCount] = useState(350), [chimeRadius, setChimeRadius] = useState(.15), [chimeAngle, setChimeAngle] = useState(50), [fps, setFps] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(false), [soundError, setSoundError] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [canvasFullscreen, setCanvasFullscreen] = useState(false);
@@ -35,7 +35,7 @@ function App({ simulation }: { simulation: Simulation }) {
     if (canvas.current) { const rect = canvas.current.getBoundingClientRect(); simulation.resize(rect.width, rect.height); }
     simulation.reset(nextPreset, nextCount);
   };
-  useEffect(() => { simulation.configure({ omega, alpha, decay, tool, brushSize }); }, [omega, alpha, decay, tool, brushSize]);
+  useEffect(() => { simulation.configure({ omega, alpha, decay, tool, brushSize, chimeRadius, chimeAngle }); }, [omega, alpha, decay, tool, brushSize, chimeRadius, chimeAngle]);
   useEffect(() => { init(preset, count); }, [preset]);
 
   useEffect(() => {
@@ -87,7 +87,7 @@ function App({ simulation }: { simulation: Simulation }) {
       lastTime = time;
       if (playingRef.current) {
         for (let steps = simulation.advance(elapsed); steps > 0; steps--) {
-          for (const { agent, x, y, strength } of simulation.step()) if (audio.current?.pluckSpatial(x, y, strength)) simulation.glow(agent);
+          for (const hit of simulation.step()) audio.current?.chime(hit);
         }
         frameCount++; if (time - fpsTime > 1000) { setFps(frameCount); frameCount = 0; fpsTime = time; }
       } else simulation.pause();
@@ -104,7 +104,7 @@ function App({ simulation }: { simulation: Simulation }) {
   const toggleSound = async () => {
     if (soundEnabled) { await audio.current?.pause(); setSoundEnabled(false); return; }
     try {
-      if (!audio.current) audio.current = new SandAudio(`${import.meta.env.BASE_URL}gyre-drone.wav`);
+      if (!audio.current) audio.current = new SandAudio(import.meta.env.BASE_URL, agent => simulation.glow(agent));
       if (playing && !document.hidden) { await audio.current.start(); audio.current.update(metricsRef.current); }
       setSoundError(false); setSoundEnabled(true);
     } catch { setSoundError(true); }
@@ -168,6 +168,9 @@ function App({ simulation }: { simulation: Simulation }) {
           {slider('Steering Strength · α', 'Controls how strongly agents turn toward the vector field they sample ahead of themselves.', alpha, .5, 10, .25, setAlpha, alpha.toFixed(2))}
           {slider('Memory Decay · λ', 'Controls how quickly deposited directional traces fade. Higher values preserve trails for longer.', decay, .95, .998, .001, setDecay, decay.toFixed(3))}
           {slider('Agent Count · N', 'Sets the number of moving agents. Changing this value adds or removes agents while keeping the current sand field.', count, 50, 800, 25, resizeAgents, `${count}`)}
+          <div className="section-label">SOUND</div>
+          {slider('Chime Radius', 'After a collision plays a chime, other agents that collide within this distance stay silent until things calm down there. Higher values play fewer chimes. The canvas is at least 1 unit wide and high.', chimeRadius, .05, .5, .05, setChimeRadius, chimeRadius.toFixed(2))}
+          {slider('Chime Angle', 'The smallest angle between an agent and the trail it runs into for the collision to play a chime. At 90°, the trail has to cross its path or go against it. Higher values play fewer chimes.', chimeAngle, 20, 120, 2, setChimeAngle, `${chimeAngle}°`)}
         </aside>
       </Col>
     </Row>
@@ -178,7 +181,7 @@ function App({ simulation }: { simulation: Simulation }) {
         <h3>How it works</h3>
         <p>Agents sample the vector field just ahead of their motion, steer toward the local trail, and deposit their new heading into the sand. Memory precesses with Trail Rotation and weakens with Memory Decay, so streams and vortices form, drift, and dissolve.</p>
         <h3>Settings</h3>
-        <ul><li><b>Preset:</b> choose spontaneous whirlpools, braided streams, twin vortices, or a radial burst.</li><li><b>Mouse tool:</b> Stir Vortex paints a tangential field, with Brush Size setting its radius; Spawn adds agents along your drag, in place of the oldest ones.</li><li><b>Trail Rotation (ω):</b> sets the sand’s turning direction and speed.</li><li><b>Steering Strength (α):</b> controls how strongly agents follow trails.</li><li><b>Memory Decay (λ):</b> controls how quickly traces fade.</li><li><b>Agent Count (N):</b> adds or removes agents while preserving the field.</li></ul>
+        <ul><li><b>Preset:</b> choose spontaneous whirlpools, braided streams, twin vortices, or a radial burst.</li><li><b>Mouse tool:</b> Stir Vortex paints a tangential field, with Brush Size setting its radius; Spawn adds agents along your drag, in place of the oldest ones.</li><li><b>Trail Rotation (ω):</b> sets the sand’s turning direction and speed.</li><li><b>Steering Strength (α):</b> controls how strongly agents follow trails.</li><li><b>Memory Decay (λ):</b> controls how quickly traces fade.</li><li><b>Agent Count (N):</b> adds or removes agents while preserving the field.</li><li><b>Chime Radius:</b> sets how far around a chime other agents stay silent; higher values play fewer chimes.</li><li><b>Chime Angle:</b> sets how sharply an agent has to run into a trail to play a chime; higher values play fewer chimes.</li></ul>
         <h3>Sound</h3>
         <p>Enable sound from the navbar. Field direction and energy shape the ambient chord; each chime marks a stream of agents running into a trail that crosses its path, with harder collisions ringing louder. Dragging in Stir Vortex mode brings in a wind layer whose brightness and level follow cursor speed.</p>
       </Modal.Body>

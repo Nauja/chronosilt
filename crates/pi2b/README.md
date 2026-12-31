@@ -20,9 +20,9 @@ For the sound, plug headphones or a speaker with its own power into the 3.5 mm j
 - **Rendering:** the shaders are evaluated on the processor, on all four cores. Without the zoom, compared with Chrome on an Intel GPU, 99.6% of the pixels are within 1/255, and the others within 8/255 except for a few pixels of the wakes, which can land one pixel away.
 - **Zoom:** everything is drawn twice as big as on the website, to suit a small screen.
 - **Title:** the boot animation ends on the title of the website, from an image of it in `src/title.pgm`.
-- **Sound:** the same recordings and filters, in [`crates/core/src/sound.rs`](../core/src/sound.rs). Compared with a recording of the website in Chrome, the chord and the chimes differ by less than 1%. The jack itself adds some noise. Agents glow when they play a chime, as on the website. Chimes also ring for weaker trails: in a smaller world, agents soon all go the same way, and there would be almost none.
+- **Sound:** the same code and recordings, in [`crates/core/src/sound.rs`](../core/src/sound.rs). The jack itself adds some noise. Agents glow when they play a chime, as on the website. Chimes also ring for weaker trails: in a smaller world, agents soon all go the same way, and there would be almost none.
 
-When the shaders of the website change (`src/webglRenderer.ts` at the root of the repository), `src/render.rs` has to follow. When its sound changes (`src/sandAudio.ts`), so does `crates/core/src/sound.rs`.
+When the shaders of the website change (`src/webglRenderer.ts` at the root of the repository), `src/render.rs` has to follow.
 
 ## Change the settings
 

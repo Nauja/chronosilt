@@ -1,3 +1,9 @@
+// The sound is written in Rust, in crates/core/src/sound.rs, and runs in soundWorklet.js. This is the page's side of it.
+import wasmUrl from '../target/wasm32-unknown-unknown/web/chronosilt_web.wasm?url';
+// Not inlined: some browsers refuse to load a worklet from a data URL.
+import workletUrl from './soundWorklet.js?url&no-inline';
+import type { Hit } from './simulation';
+
 export type SandMetrics = {
   energy: number;
   quadrants: [number, number, number, number];
@@ -5,156 +11,67 @@ export type SandMetrics = {
   curlBias: number;
 };
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+/** The rate of the recordings, and the only one that the Rust code knows. Browsers convert it for the device. */
+const SAMPLE_RATE = 48000;
+/** In the order of `sound_file` in crates/web/src/sound.rs. */
+const RECORDINGS = ['gyre-drone.wav', 'gyre-chime.wav', 'gyre-wind.wav'];
+
+async function download(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Unable to load ${url} (HTTP ${response.status})`);
+  return response.arrayBuffer();
+}
 
 export class SandAudio {
   private context: AudioContext | null = null;
-  private source: AudioBufferSourceNode | null = null;
-  private pluckBuffer: AudioBuffer | null = null;
-  private activePlucks = 0;
-  private windSource: AudioBufferSourceNode | null = null;
-  private windFilter: BiquadFilterNode | null = null;
-  private windGain: GainNode | null = null;
-  private windPanner: StereoPannerNode | null = null;
-  private chimeDelay: DelayNode | null = null;
-  private gains: GainNode[] = [];
-  private filter: BiquadFilterNode | null = null;
-  private panner: StereoPannerNode | null = null;
+  private node: AudioWorkletNode | null = null;
+  private loading: Promise<void> | null = null;
 
-  constructor(private readonly clipUrl: string) {}
+  /** `onChime` gets the agent of each collision that plays a chime: not all do, when many are ringing. */
+  constructor(private readonly baseUrl: string, private readonly onChime: (agent: number) => void) {}
 
   async start() {
-    if (!this.context) {
-      const AudioContextClass = window.AudioContext;
-      if (!AudioContextClass) throw new Error('Web Audio is unavailable in this browser.');
-      const context = new AudioContextClass();
-      this.context = context;
-      const resumeRequest = context.resume();
-      const [droneResponse, chimeResponse, windResponse] = await Promise.all([
-        fetch(this.clipUrl),
-        fetch(this.clipUrl.replace('gyre-drone.wav', 'gyre-chime.wav')),
-        fetch(this.clipUrl.replace('gyre-drone.wav', 'gyre-wind.wav')),
-      ]);
-      if (!droneResponse.ok || !chimeResponse.ok || !windResponse.ok) throw new Error('Could not load the generated audio samples.');
-      const [buffer, pluckBuffer, windBuffer] = await Promise.all([
-        context.decodeAudioData(await droneResponse.arrayBuffer()),
-        context.decodeAudioData(await chimeResponse.arrayBuffer()),
-        context.decodeAudioData(await windResponse.arrayBuffer()),
-      ]);
-      this.pluckBuffer = pluckBuffer;
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      this.source = source;
+    // Browsers only allow sound from a click, so this cannot wait for the downloads.
+    const context = this.context ??= new AudioContext({ sampleRate: SAMPLE_RATE });
+    const resumed = context.resume();
+    this.loading ??= this.load(context).catch(error => { this.loading = null; throw error; });
+    await Promise.all([resumed, this.loading]);
+  }
 
-      const noteFrequencies = [130.81, 196.0, 293.66, 440.0];
-      for (const frequency of noteFrequencies) {
-        const band = context.createBiquadFilter();
-        band.type = 'bandpass';
-        band.frequency.value = frequency;
-        band.Q.value = 3.2;
-        const gain = context.createGain();
-        gain.gain.value = 0;
-        source.connect(band);
-        band.connect(gain);
-        this.gains.push(gain);
-      }
-      const sum = context.createGain();
-      sum.gain.value = 0.45;
-      for (const gain of this.gains) gain.connect(sum);
-      this.filter = context.createBiquadFilter();
-      this.filter.type = 'lowpass';
-      this.filter.frequency.value = 300;
-      this.filter.Q.value = 0.8;
-      this.panner = context.createStereoPanner();
-      sum.connect(this.filter);
-      this.filter.connect(this.panner);
-      this.panner.connect(context.destination);
-      const delay = context.createDelay(1);
-      delay.delayTime.value = 0.38;
-      const feedback = context.createGain();
-      feedback.gain.value = 0.26;
-      const echoLevel = context.createGain();
-      echoLevel.gain.value = 0.22;
-      delay.connect(feedback); feedback.connect(delay);
-      delay.connect(echoLevel); echoLevel.connect(context.destination);
-      this.chimeDelay = delay;
-      source.start();
-
-      const windSource = context.createBufferSource();
-      windSource.buffer = windBuffer;
-      windSource.loop = true;
-      this.windFilter = context.createBiquadFilter();
-      this.windFilter.type = 'lowpass';
-      this.windFilter.frequency.value = 220;
-      this.windFilter.Q.value = 0.65;
-      this.windGain = context.createGain();
-      this.windGain.gain.value = 0;
-      this.windPanner = context.createStereoPanner();
-      windSource.connect(this.windFilter);
-      this.windFilter.connect(this.windGain);
-      this.windGain.connect(this.windPanner);
-      this.windPanner.connect(context.destination);
-      this.windSource = windSource;
-      windSource.start();
-      await resumeRequest;
-      return;
-    }
-    await this.context.resume();
+  private async load(context: AudioContext) {
+    if (!context.audioWorklet) throw new Error('Sound needs a browser with AudioWorklet, and a page on HTTPS or localhost.');
+    const [module, files] = await Promise.all([
+      download(wasmUrl),
+      Promise.all(RECORDINGS.map(name => download(this.baseUrl + name))),
+      context.audioWorklet.addModule(workletUrl),
+    ]);
+    const node = new AudioWorkletNode(context, 'chronosilt-sound', {
+      numberOfInputs: 0,
+      outputChannelCount: [2],
+      processorOptions: { module, files },
+    });
+    await new Promise<void>((resolve, reject) => {
+      node.onprocessorerror = () => reject(new Error('The sound failed to start.'));
+      node.port.onmessage = () => resolve();
+    });
+    node.port.onmessage = ({ data: agent }) => this.onChime(agent);
+    node.connect(context.destination);
+    this.node = node;
   }
 
   pause() {
-    if (!this.context || this.context.state === 'closed') return Promise.resolve();
-    return this.context.suspend();
+    return this.context ? this.context.suspend() : Promise.resolve();
   }
 
-  update(metrics: SandMetrics) {
-    const context = this.context;
-    if (!context || context.state !== 'running' || !this.filter || !this.panner) return;
-    const now = context.currentTime;
-    const energy = Math.sqrt(Math.max(0, metrics.energy));
-    for (let i = 0; i < this.gains.length; i++) {
-      const amplitude = clamp(metrics.quadrants[i] * (0.08 + energy * 0.42), 0, 0.42);
-      this.gains[i].gain.setTargetAtTime(amplitude, now, 0.18);
-    }
-    const curl = clamp(metrics.curl, 0, 1);
-    this.filter.frequency.setTargetAtTime(300 + 1500 * curl, now, 0.24);
-    this.filter.Q.setTargetAtTime(0.8 + 1.4 * curl, now, 0.24);
-    const shimmer = Math.sin(now * 2.1) * 0.18 * curl;
-    this.panner.pan.setTargetAtTime(clamp(metrics.curlBias * 0.12 * curl + shimmer, -0.3, 0.3), now, 0.3);
+  /** Messages wait while the sound is paused, and would all be heard at once when it continues: drop them instead. */
+  private send(type: 'update' | 'brush' | 'chime', ...values: number[]) {
+    if (this.context?.state === 'running') this.node?.port.postMessage([type, ...values]);
   }
 
-  /** Plays a chime for an event at (x, y) in 0..1, louder with strength (0..1). Returns whether it was played. */
-  pluckSpatial(x: number, y: number, strength: number): boolean {
-    const context = this.context, buffer = this.pluckBuffer;
-    if (!context || context.state !== 'running' || !buffer || this.activePlucks >= 28) return false;
-    const chord = [0, 4, 7, 11, 14, 18, 19, 23];
-    const zoneX = Math.min(3, Math.floor(clamp(x, 0, 0.999999) * 4));
-    const zoneY = Math.min(1, Math.floor(clamp(y, 0, 0.999999) * 2));
-    const semitones = chord[zoneY * 4 + zoneX];
-    const rate = 2 ** (semitones / 12);
-    const now = context.currentTime;
-    const source = context.createBufferSource(), envelope = context.createGain(), pan = context.createStereoPanner();
-    source.buffer = buffer; source.playbackRate.value = rate;
-    envelope.gain.setValueAtTime(0.0001, now);
-    envelope.gain.linearRampToValueAtTime(0.06 + 0.16 * Math.sqrt(clamp(strength, 0, 1)), now + 0.01);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
-    pan.pan.value = clamp(x * 2 - 1, -1, 1);
-    source.connect(envelope); envelope.connect(pan); pan.connect(context.destination);
-    if (this.chimeDelay) pan.connect(this.chimeDelay);
-    this.activePlucks++;
-    source.onended = () => { this.activePlucks = Math.max(0, this.activePlucks - 1); source.disconnect(); envelope.disconnect(); pan.disconnect(); };
-    source.start(now, 0.025); // The sample opens with 25 ms of silence, which would delay the chime.
-    return true;
-  }
-
-  brush(speed: number, x: number) {
-    const context = this.context;
-    if (!context || context.state !== 'running' || !this.windSource || !this.windFilter || !this.windGain || !this.windPanner) return;
-    const now = context.currentTime, intensity = clamp(speed / 1.1, 0, 1);
-    this.windGain.gain.setTargetAtTime(intensity * 0.2, now, 0.055);
-    this.windFilter.frequency.setTargetAtTime(220 + intensity * 2380, now, 0.075);
-    this.windSource.playbackRate.setTargetAtTime(0.7 + intensity * 1.5, now, 0.075);
-    this.windPanner.pan.setTargetAtTime(clamp(x * 2 - 1, -1, 1) * 0.65, now, 0.09);
-  }
+  /** Makes the ambient chord follow the sand. */
+  update({ energy, quadrants, curl, curlBias }: SandMetrics) { this.send('update', energy, ...quadrants, curl, curlBias); }
+  /** Plays a chime for a collision, unless too many are ringing. */
+  chime({ agent, x, y, strength }: Hit) { this.send('chime', agent, x, y, strength); }
+  /** Makes wind for a brush at x, from 0 to 1, that covers this part of the canvas per second. */
+  brush(speed: number, x: number) { this.send('brush', speed, x); }
 }

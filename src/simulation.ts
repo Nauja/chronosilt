@@ -7,7 +7,8 @@ export const PRESETS = ['Spontaneous Whirlpools', 'Braided Highway', 'Twin Vorti
 export const TOOLS = ['Stir Vortex', 'Spawn Agents'] as const;
 export type Preset = typeof PRESETS[number];
 export type Tool = typeof TOOLS[number];
-export type Settings = { omega: number; alpha: number; decay: number; tool: Tool; brushSize: number };
+/** `chimeAngle` is in degrees. */
+export type Settings = { omega: number; alpha: number; decay: number; tool: Tool; brushSize: number; chimeRadius: number; chimeAngle: number };
 /** The start of a collision, at a position from 0 to 1 across the canvas. */
 export type Hit = { agent: number; x: number; y: number; strength: number };
 
@@ -20,7 +21,7 @@ type Exports = {
   reset(preset: number, count: number): void;
   clear_sand(): void;
   set_agent_count(count: number): void;
-  configure(omega: number, alpha: number, decay: number, tool: number, brush: number): void;
+  configure(omega: number, alpha: number, decay: number, tool: number, brush: number, chimeRadius: number, chimeAngle: number): void;
   advance(elapsed: number): number;
   pause(): void;
   step(): number;
@@ -63,7 +64,7 @@ export class Simulation {
   reset(preset: Preset, count: number) { this.wasm.reset(PRESETS.indexOf(preset), count); }
   clearSand() { this.wasm.clear_sand(); }
   setAgentCount(count: number) { this.wasm.set_agent_count(count); }
-  configure({ omega, alpha, decay, tool, brushSize }: Settings) { this.wasm.configure(omega, alpha, decay, TOOLS.indexOf(tool), brushSize); }
+  configure({ omega, alpha, decay, tool, brushSize, chimeRadius, chimeAngle }: Settings) { this.wasm.configure(omega, alpha, decay, TOOLS.indexOf(tool), brushSize, chimeRadius, chimeAngle * Math.PI / 180); }
 
   /** Adds the seconds elapsed since the last frame, and returns how many times to call `step`. */
   advance(elapsed: number) { return this.wasm.advance(elapsed); }

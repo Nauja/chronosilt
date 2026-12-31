@@ -53,6 +53,7 @@ extern "C" fn main() -> ! {
         radius: website.radius / ZOOM as f64,
         quiet: website.quiet * SPEED,
         glow: website.glow * SPEED,
+        ..website
     };
     let renderer = Renderer::new();
     let mut audio = Audio::new();

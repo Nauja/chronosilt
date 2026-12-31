@@ -363,7 +363,7 @@ This recovery has a limit. The sand fades with a half-life of \SI{0.92}{\second}
 
 The simulation is written in Rust and runs in a web browser as WebAssembly, with WebGL~2 rendering. Simulation time advances in fixed steps of \SI{0.016}{\second} decoupled from the display rate, so the dynamics do not depend on the refresh rate. Users can change $\omega$, $\alpha$, $\lambda$ and $N$, stir the field, and add agents. On canvases larger than the reference size the domain grows while $N$ is kept, which lowers the density and hence $\kappa$. Statements in this paper therefore apply to the reference density.
 
-The simulation is also sonified. A chime sounds when an agent meets a sufficiently strong trail at more than $0.9$~rad from its heading; further encounters within a short distance and time are grouped with the first, so that a stream crossing another is heard once. Chimes are thus tied to the crossings through which streams merge.
+The simulation is also sonified. A chime sounds when an agent meets a sufficiently strong trail at more than $50^\circ$ from its heading; further encounters within a short distance and time are grouped with the first, so that a stream crossing another is heard once. Chimes are thus tied to the crossings through which streams merge.
 
 \section{Discussion and limitations}
 

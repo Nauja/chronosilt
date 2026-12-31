@@ -1,6 +1,6 @@
 # chronosilt-web
 
-The WebAssembly module that runs the simulation of the [Chrono Silt website](https://nauja.github.io/chronosilt/). It is a thin layer over [`chronosilt-core`](../core): the interface, the WebGL drawing and the sound are in TypeScript.
+The WebAssembly module that runs the simulation and the sound of the [Chrono Silt website](https://nauja.github.io/chronosilt/). It is a thin layer over [`chronosilt-core`](../core): the interface and the WebGL drawing are in TypeScript.
 
 ## Build
 
@@ -31,6 +31,8 @@ const sand = new Float32Array(sim.memory.buffer, sim.field(), sim.cols() * sim.r
 An address and the arrays made from it are only valid until the next call. There is a single simulation per instance of the module.
 
 [`src/simulation.ts`](../../src/simulation.ts) wraps all of this in a typed class: when a function changes in `src/lib.rs`, change it there too.
+
+The website plays the sound in a second instance, on the audio thread of the browser: the functions that start with `sound_`, in `src/sound.rs`, are for [`src/soundWorklet.js`](../../src/soundWorklet.js).
 
 ## License
 

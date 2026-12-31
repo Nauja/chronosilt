@@ -3,14 +3,18 @@
 //! Functions only take and return numbers. Larger results are read by JavaScript from the module's memory,
 //! at the address that a function returns; they are valid until the next call.
 //!
+//! The website runs a second instance of the module for the sound: see `sound.rs`.
+//!
 //! There is a single simulation, so JavaScript does not have to manage its lifetime.
 
 #![cfg_attr(target_family = "wasm", no_std)]
 
 extern crate alloc;
 
+mod sound;
+
 use alloc::vec::Vec;
-use chronosilt_core::{Clock, Metrics, Preset, Settings, Simulation, Tool, Viewport};
+use chronosilt_core::{Clock, Collisions, Metrics, Preset, Settings, Simulation, Tool, Viewport};
 use core::cell::RefCell;
 
 /// The allocator that the standard library uses on WebAssembly.
@@ -37,20 +41,33 @@ struct State {
     sparks: Vec<[f32; 3]>,
 }
 
-struct Global(RefCell<Option<State>>);
+/// A value that is made the first time it is used.
+struct Global<S>(RefCell<Option<S>>);
 // SAFETY: the module has a single thread: it is not built with WebAssembly threads, and has no tests.
-unsafe impl Sync for Global {}
-static STATE: Global = Global(RefCell::new(None));
+unsafe impl<S> Sync for Global<S> {}
+
+impl<S> Global<S> {
+    const fn new() -> Self {
+        Self(RefCell::new(None))
+    }
+
+    fn with<T>(&self, new: impl FnOnce() -> S, f: impl FnOnce(&mut S) -> T) -> T {
+        f(self.0.borrow_mut().get_or_insert_with(new))
+    }
+}
+
+static STATE: Global<State> = Global::new();
 
 fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
-    f(STATE.0.borrow_mut().get_or_insert_with(|| State {
+    let new = || State {
         simulation: Simulation::new(Viewport::new(700.0, 700.0), 0),
         clock: Clock::default(),
         hits: Vec::new(),
         metrics: Metrics::default(),
         lines: Vec::new(),
         sparks: Vec::new(),
-    }))
+    };
+    STATE.with(new, f)
 }
 
 /// Starts over with an empty world for a canvas of this size, in CSS pixels.
@@ -97,10 +114,26 @@ pub extern "C" fn set_agent_count(count: usize) {
     with(|s| s.simulation.set_agent_count(count));
 }
 
+/// `chime_radius` is the distance around a collision, in world units, where others are not reported, and
+/// `chime_angle` the smallest angle of a collision, in radians.
 #[unsafe(no_mangle)]
-pub extern "C" fn configure(omega: f64, alpha: f64, decay: f64, tool: u32, brush: i32) {
+pub extern "C" fn configure(
+    omega: f64,
+    alpha: f64,
+    decay: f64,
+    tool: u32,
+    brush: i32,
+    chime_radius: f64,
+    chime_angle: f64,
+) {
     let tool = if tool == 1 { Tool::Spawn } else { Tool::Stir };
-    with(|s| s.simulation.settings = Settings { omega, alpha, decay, tool, brush, ..Settings::default() });
+    let collisions = Collisions { radius: chime_radius, angle: chime_angle, ..Collisions::default() };
+    with(|s| {
+        if s.simulation.settings.collisions.radius != chime_radius {
+            s.simulation.forget_collisions();
+        }
+        s.simulation.settings = Settings { omega, alpha, decay, tool, brush, collisions, ..Settings::default() };
+    });
 }
 
 /// Adds the seconds elapsed since the last frame, and returns how many times to call `step`.

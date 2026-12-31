@@ -16,8 +16,6 @@ pub const ETA: f64 = 0.35;
 /// Steering-rate cap (rad/s): keeps the turning radius SPEED / MAX_TURN at 2.5 grid cells or more.
 pub const MAX_TURN: f64 = 0.4 * 90.0 * SPEED;
 
-/// An agent collides when it meets a trail at more than this angle, in radians.
-const HIT_ANGLE: f64 = 0.9;
 
 /// Most agents there can be.
 pub const MAX_AGENTS: usize = 900;
@@ -47,6 +45,8 @@ pub enum Tool {
 pub struct Collisions {
     /// The weakest trail that an agent can run into, from 0 to 1.
     pub strength: f64,
+    /// The smallest angle between an agent and the trail that it runs into, in radians.
+    pub angle: f64,
     /// Hits this close to a collision that is still going belong to it, and are not reported.
     pub radius: f64,
     /// A collision ends after this many seconds without a hit.
@@ -57,7 +57,7 @@ pub struct Collisions {
 
 impl Default for Collisions {
     fn default() -> Self {
-        Self { strength: 0.25, radius: 0.15, quiet: 0.6, glow: 1.2 }
+        Self { strength: 0.25, angle: 50.0 * PI / 180.0, radius: 0.15, quiet: 0.6, glow: 1.2 }
     }
 }
 
@@ -187,6 +187,7 @@ impl Simulation {
     /// Starts over from a preset, with this many agents.
     pub fn reset(&mut self, preset: Preset, count: usize) {
         self.field.fill(0.0);
+        self.forget_collisions();
         self.agents.clear();
         self.agent_count = count.min(MAX_AGENTS);
         let (v, rng) = (&self.viewport, &mut self.rng);
@@ -219,6 +220,12 @@ impl Simulation {
             }
             self.agents.push(agent);
         }
+    }
+
+    /// Ends the collisions that are still going. To call after a change of `Collisions::radius`: those of a smaller
+    /// radius are close together, and would silence most of the world with a larger one.
+    pub fn forget_collisions(&mut self) {
+        self.collisions.clear();
     }
 
     pub fn clear_sand(&mut self) {
@@ -311,14 +318,14 @@ impl Simulation {
                 let dp = libm::atan2(hx * sy - hy * sx, hx * sx + hy * sy);
                 a.psi += (alpha * mag * dp).clamp(-MAX_TURN, MAX_TURN) * DT + noise;
                 let angle = dp.abs();
-                if mag > collisions.strength && angle > HIT_ANGLE {
+                if mag > collisions.strength && angle > collisions.angle {
                     if !a.colliding {
                         a.colliding = true;
                         if is_new_collision(&mut self.collisions, collisions.radius, (a.x, a.y), now, &v) {
                             self.hits.push(Hit { agent: index, x: a.x, y: a.y, strength: mag * angle / PI });
                         }
                     }
-                } else if angle < HIT_ANGLE * 0.4 {
+                } else if angle < collisions.angle * 0.4 {
                     a.colliding = false;
                 }
             } else {

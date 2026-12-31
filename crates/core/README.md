@@ -37,7 +37,7 @@ let _sand: &[f32] = &simulation.field; // x and y of each cell, row by row
 | `Viewport` | Size of the world and of its grid, from the size of the screen |
 | `Clock` | Runs fixed steps from real time, whatever the frame rate |
 | `Metrics` | Energy, directions and curl of the sand, for example to play it as sound |
-| `sound::Mixer` | The sound of the website, from its recordings: an ambient chord that follows the sand, wind and chimes |
+| `sound::Mixer` | The sound of the website and the firmware, from recordings: an ambient chord that follows the sand, wind and chimes |
 
 ## Reproducible
 
