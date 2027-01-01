@@ -46,7 +46,7 @@ function App({ simulation }: { simulation: Simulation }) {
     try { renderer = new WebGLFieldRenderer(el); } catch (error) { console.error('WebGL renderer failed to initialize:', error); renderer = null; }
     const ctx = renderer ? null : el.getContext('2d', { alpha: false });
     if (!renderer && !ctx) return;
-    let alive = true, frameCount = 0, fpsTime = 0, metricFrame = 0, lastTime: number | null = null;
+    let alive = true, frameCount = 0, fpsTime = 0, metricFrame = 0, lastTime: number | null = null, lastDraw = performance.now();
     syncCanvasSize(el, renderer);
     const onResize = () => syncCanvasSize(el, renderer);
     // The sound continues in the background, but some phones interrupt it: start it again when the page is back.
@@ -78,22 +78,29 @@ function App({ simulation }: { simulation: Simulation }) {
       }
       ctx.globalCompositeOperation = 'source-over';
     };
-    const draw = (time: number) => {
-      if (!alive) return;
+    const simulate = (time: number) => {
       const elapsed = lastTime === null ? 0 : Math.max(0, (time - lastTime) / 1000);
-      lastTime = time;
+      lastTime = Math.max(lastTime ?? 0, time);
       if (playingRef.current) {
         for (let steps = simulation.advance(elapsed); steps > 0; steps--) {
           for (const hit of simulation.step()) audio.current?.chime(hit);
         }
-        frameCount++; if (time - fpsTime > 1000) { setFps(frameCount); frameCount = 0; fpsTime = time; }
       } else simulation.pause();
       if (metricFrame++ % 6 === 0) { metricsRef.current = simulation.measure(); audio.current?.update(metricsRef.current); }
+    };
+    const draw = (time: number) => {
+      if (!alive) return;
+      lastDraw = performance.now();
+      simulate(time);
+      if (playingRef.current) { frameCount++; if (time - fpsTime > 1000) { setFps(frameCount); frameCount = 0; fpsTime = time; } }
       if (renderer) renderer.draw(simulation); else drawFallback(el.width, el.height);
       raf.current = requestAnimationFrame(draw);
     };
     raf.current = requestAnimationFrame(draw);
-    return () => { alive = false; cancelAnimationFrame(raf.current); window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', resumeAudio); };
+    // Takes over when the frames stop. `document.hidden` is not enough: it can be false for a window that is covered.
+    const ticker = new Worker(new URL('./ticker.ts', import.meta.url), { type: 'module' });
+    ticker.onmessage = () => { const now = performance.now(); if (alive && now - lastDraw > 100) simulate(now); };
+    return () => { alive = false; cancelAnimationFrame(raf.current); window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', resumeAudio); ticker.terminate(); };
   }, []);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] as const; };
