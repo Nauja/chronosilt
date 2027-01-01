@@ -49,19 +49,14 @@ function App({ simulation }: { simulation: Simulation }) {
     let alive = true, frameCount = 0, fpsTime = 0, metricFrame = 0, lastTime: number | null = null;
     syncCanvasSize(el, renderer);
     const onResize = () => syncCanvasSize(el, renderer);
-    const resumeAudioIfActive = () => {
-      if (!document.hidden && document.hasFocus() && playingRef.current && soundPreference.current && audio.current) {
+    // The sound continues in the background, but some phones interrupt it: start it again when the page is back.
+    const resumeAudio = () => {
+      if (!document.hidden && playingRef.current && soundPreference.current && audio.current) {
         void audio.current.start().then(() => audio.current?.update(metricsRef.current)).catch(() => setSoundError(true));
       }
     };
-    const suspendAudio = () => { void audio.current?.pause(); };
-    const onVisibilityChange = () => {
-      if (document.hidden) suspendAudio(); else resumeAudioIfActive();
-    };
     window.addEventListener('resize', onResize);
-    window.addEventListener('blur', suspendAudio);
-    window.addEventListener('focus', resumeAudioIfActive);
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('visibilitychange', resumeAudio);
 
     const drawFallback = (w: number, h: number) => {
       if (!ctx) return;
@@ -98,7 +93,7 @@ function App({ simulation }: { simulation: Simulation }) {
       raf.current = requestAnimationFrame(draw);
     };
     raf.current = requestAnimationFrame(draw);
-    return () => { alive = false; cancelAnimationFrame(raf.current); window.removeEventListener('resize', onResize); window.removeEventListener('blur', suspendAudio); window.removeEventListener('focus', resumeAudioIfActive); document.removeEventListener('visibilitychange', onVisibilityChange); };
+    return () => { alive = false; cancelAnimationFrame(raf.current); window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', resumeAudio); };
   }, []);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] as const; };
@@ -110,7 +105,7 @@ function App({ simulation }: { simulation: Simulation }) {
         audio.current = new SandAudio(import.meta.env.BASE_URL, agent => simulation.glow(agent));
         audio.current.setVolumes(globalVolume / 100, chimeVolume / 100, ambientVolume / 100);
       }
-      if (playing && !document.hidden) { await audio.current.start(); audio.current.update(metricsRef.current); }
+      if (playing) { await audio.current.start(); audio.current.update(metricsRef.current); }
       setSoundError(false); setSoundEnabled(true);
     } catch { setSoundError(true); }
   };
@@ -122,7 +117,7 @@ function App({ simulation }: { simulation: Simulation }) {
     const shouldPlay = !playing;
     setPlaying(shouldPlay);
     if (!soundEnabled || !audio.current) return;
-    if (shouldPlay && !document.hidden) void audio.current.start().then(() => audio.current?.update(metricsRef.current)).catch(() => setSoundError(true));
+    if (shouldPlay) void audio.current.start().then(() => audio.current?.update(metricsRef.current)).catch(() => setSoundError(true));
     else void audio.current.pause();
   };
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
