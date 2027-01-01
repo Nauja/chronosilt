@@ -6,7 +6,9 @@
 //! It is drawn with the simulation's own sand and agents, so the title looks like what follows.
 
 use crate::panel::{Color, blend};
-use crate::render::{SCREEN_HEIGHT, SCREEN_WIDTH, TILE_HEIGHT, TILE_WIDTH, Tile, WORLD, ZOOM, tile_position};
+use crate::render::{
+    SCREEN_HEIGHT, SCREEN_WIDTH, TILE_HEIGHT, TILE_WIDTH, Tile, WORLD, ZOOM, tile_position,
+};
 use chronosilt_core::Agent;
 use chronosilt_core::math::{floor, sqrt};
 use core::f64::consts::{PI, TAU};
@@ -61,16 +63,46 @@ pub struct Note {
 
 /// The tune goes up with each word, and ends on a chord.
 const JINGLE: [Note; 10] = [
-    Note { letter: 2, pitches: &[-12] },
-    Note { letter: 8, pitches: &[-8] },
-    Note { letter: 14, pitches: &[-5] },
-    Note { letter: 20, pitches: &[-1] },
-    Note { letter: 26, pitches: &[-5] },
-    Note { letter: 32, pitches: &[2] },
-    Note { letter: 41, pitches: &[-1] },
-    Note { letter: 46, pitches: &[2] },
-    Note { letter: 51, pitches: &[6] },
-    Note { letter: 57, pitches: &[-12, -5, 0, 4, 7, 12] },
+    Note {
+        letter: 2,
+        pitches: &[-12],
+    },
+    Note {
+        letter: 8,
+        pitches: &[-8],
+    },
+    Note {
+        letter: 14,
+        pitches: &[-5],
+    },
+    Note {
+        letter: 20,
+        pitches: &[-1],
+    },
+    Note {
+        letter: 26,
+        pitches: &[-5],
+    },
+    Note {
+        letter: 32,
+        pitches: &[2],
+    },
+    Note {
+        letter: 41,
+        pitches: &[-1],
+    },
+    Note {
+        letter: 46,
+        pitches: &[2],
+    },
+    Note {
+        letter: 51,
+        pitches: &[6],
+    },
+    Note {
+        letter: 57,
+        pitches: &[-12, -5, 0, 4, 7, 12],
+    },
 ];
 /// Time an agent glows for a note.
 const GLOW: f64 = 0.45;
@@ -92,12 +124,17 @@ impl Note {
 
 /// The notes that start from one moment until another, in seconds.
 pub fn notes(from: f64, to: f64) -> impl Iterator<Item = &'static Note> {
-    JINGLE.iter().filter(move |note| (from..to).contains(&note.time()))
+    JINGLE
+        .iter()
+        .filter(move |note| (from..to).contains(&note.time()))
 }
 
 /// How much a writer glows: notes light one each, and the final chord lights them all.
 fn glow(writer: usize, t: f64) -> f64 {
-    let lit = JINGLE.iter().enumerate().filter(|(i, note)| note.pitches.len() > 1 || i * 3 % WRITERS == writer);
+    let lit = JINGLE
+        .iter()
+        .enumerate()
+        .filter(|(i, note)| note.pitches.len() > 1 || i * 3 % WRITERS == writer);
     lit.map(|(_, note)| t - note.time())
         .filter(|age| (0.0..GLOW).contains(age))
         .map(|age| (1.0 - age / GLOW) * (1.0 - age / GLOW))
@@ -116,9 +153,17 @@ pub fn draw(t: f64, field: &mut [f32], writers: &mut [Agent; WRITERS]) {
             let written = grain(t - crossing_time(col));
             let gone = grain(t - SCATTER - scatter_delay(col, row) * (DURATION - SCATTER - GRAIN));
             let is_title = (TITLE_TOP..TITLE_TOP + WRITERS).contains(&row);
-            let turned = if is_title { turned((col as f64 + 0.5) / COLS as f64, t) } else { 0.0 };
+            let turned = if is_title {
+                turned((col as f64 + 0.5) / COLS as f64, t)
+            } else {
+                0.0
+            };
             let shown = written * (1.0 - gone) * (1.0 - turned);
-            let (strength, angle) = if shown > 0.0 { cell(col, row, t) } else { (0.0, 0.0) };
+            let (strength, angle) = if shown > 0.0 {
+                cell(col, row, t)
+            } else {
+                (0.0, 0.0)
+            };
             // Grains spin as they leave.
             let angle = angle + gone * PI;
             let k = (row * COLS + col) * 2;
@@ -148,7 +193,10 @@ fn cell(col: usize, row: usize, t: f64) -> (f64, f64) {
         let (x, y) = (col - TITLE_LEFT, row - TITLE_TOP);
         let ink = TITLE[y / SCALE][x / SCALE] == b'#';
         // The direction goes once around over the title, for the full spectrum, and turns like the sand does.
-        return (ink as u8 as f64, x as f64 / (TITLE_WIDTH * SCALE) as f64 * TAU + OMEGA * t);
+        return (
+            ink as u8 as f64,
+            x as f64 / (TITLE_WIDTH * SCALE) as f64 * TAU + OMEGA * t,
+        );
     }
     let (dx, dy) = (col as f64 + 0.5 - RING.0, row as f64 + 0.5 - RING.1);
     let r = sqrt(dx * dx + dy * dy);
@@ -160,7 +208,10 @@ fn cell(col: usize, row: usize, t: f64) -> (f64, f64) {
     let turned = (around - OMEGA * t) / (TAU / 8.0);
     let dot = floor(turned + 0.5) as f64 * (TAU / 8.0) + OMEGA * t;
     let (ex, ey) = (dx - RING.2 * libm::cos(dot), dy - RING.2 * libm::sin(dot));
-    ((DOT - sqrt(ex * ex + ey * ey)).clamp(0.0, 1.0), around + PI / 2.0)
+    (
+        (DOT - sqrt(ex * ex + ey * ey)).clamp(0.0, 1.0),
+        around + PI / 2.0,
+    )
 }
 
 /// The title of the website, over the sand.
@@ -181,8 +232,13 @@ impl Title {
     const TOP: usize = (2 * TITLE_TOP + WRITERS) * SCREEN_HEIGHT / ROWS / 2 - Self::HEIGHT / 2;
     /// Where the second word starts.
     const SILT: usize = 426;
-    const WHITE: Color = Color(232, 237, 246);
-    const GOLD: Color = Color(234, 174, 53);
+    pub const WHITE: Color = Color(232, 237, 246);
+    pub const GOLD: Color = Color(234, 174, 53);
+
+    /// The opacity of the title at `x`, from the left of the screen (0) to the right (1).
+    pub fn opacity(&self, x: f64) -> f64 {
+        turned(x, self.time) * (1.0 - smooth((self.time - SCATTER) / FADE))
+    }
 
     /// Draws the part of the title that is in one tile.
     pub fn draw_tile(&self, index: usize, out: &mut Tile) {
@@ -192,17 +248,24 @@ impl Title {
         if rows.is_empty() {
             return;
         }
-        let remaining = 1.0 - smooth((self.time - SCATTER) / FADE);
         for x in columns {
-            let opacity = (turned((x as f64 + 0.5) / SCREEN_WIDTH as f64, self.time) * remaining) as f32;
+            let opacity = self.opacity((x as f64 + 0.5) / SCREEN_WIDTH as f64) as f32;
             if opacity == 0.0 {
                 continue;
             }
             let column = x - Self::LEFT;
-            let color = if column < Self::SILT { Self::WHITE } else { Self::GOLD };
+            let color = if column < Self::SILT {
+                Self::WHITE
+            } else {
+                Self::GOLD
+            };
             for y in rows.clone() {
                 let ink = Self::IMAGE[(y - Self::TOP) * Self::WIDTH + column] as f32 / 255.0;
-                blend(&mut out[(y - top) * TILE_WIDTH + x - left], color, ink * opacity);
+                blend(
+                    &mut out[(y - top) * TILE_WIDTH + x - left],
+                    color,
+                    ink * opacity,
+                );
             }
         }
     }
@@ -258,9 +321,15 @@ mod tests {
             for note in notes(last, t) {
                 count += 1;
                 let glowing = writers.iter().filter(|writer| writer.glow > 0.8);
-                assert!(glowing.clone().count() >= if note.pitches.len() > 1 { WRITERS } else { 1 });
+                assert!(
+                    glowing.clone().count() >= if note.pitches.len() > 1 { WRITERS } else { 1 }
+                );
                 // They are at the letter.
-                assert!(glowing.into_iter().all(|writer| (writer.x / WORLD.width - note.x()).abs() < 0.06));
+                assert!(
+                    glowing
+                        .into_iter()
+                        .all(|writer| (writer.x / WORLD.width - note.x()).abs() < 0.06)
+                );
             }
             last = t;
         }
@@ -283,7 +352,10 @@ mod tests {
         let sand = |time: f64| {
             let mut field = [0.0; COLS * ROWS * 2];
             draw(time, &mut field, &mut [Agent::new(0.0, 0.0, 0.0); WRITERS]);
-            field[TITLE_TOP * COLS * 2..].iter().filter(|v| **v != 0.0).count()
+            field[TITLE_TOP * COLS * 2..]
+                .iter()
+                .filter(|v| **v != 0.0)
+                .count()
         };
         assert_eq!(ink(0.3), 0);
         assert!(sand(1.0) > 0);

@@ -43,9 +43,9 @@ const ECHO_LOOP: usize = ECHO_DELAY + BLOCK;
 /// about half the peak of a common chime, so that the chord comes back while the chime still rings.
 const DUCK_DEPTH: f32 = 0.5;
 const DUCK_LEVEL: f32 = 0.025;
-/// Seconds that the chord takes to duck, then to come back (see `Smooth`).
-const DUCK_TIME: f32 = 0.03;
-const UNDUCK_TIME: f32 = 0.3;
+/// Seconds that the chord takes to duck, then to come back (see `Smooth`). Faster, and it seems to cut at each chime.
+const DUCK_TIME: f32 = 0.25;
+const UNDUCK_TIME: f32 = 1.5;
 /// Seconds to follow a change of volume without a click (see `Smooth`).
 const VOLUME_TIME: f32 = 0.05;
 /// Seconds to go silent or come back without a click.
@@ -54,6 +54,7 @@ const FADE: f32 = 0.01;
 /// The recordings, in stereo.
 #[derive(Clone, Copy)]
 pub struct Samples<'a> {
+    /// Loops, so its end has to continue into its start.
     pub ambient: &'a [[i16; 2]],
     pub chime: &'a [[i16; 2]],
     pub wind: &'a [[i16; 2]],
@@ -637,7 +638,7 @@ mod tests {
             mixer.set_volumes(1.0, volume, 1.0);
             let mut out = vec![[0.0; 2]; SAMPLE_RATE as usize / 100];
             let mut levels = vec![];
-            for i in 0..500 {
+            for i in 0..1000 {
                 if i == 100 {
                     mixer.note(0, 0.5, strength);
                 }
@@ -649,10 +650,10 @@ mod tests {
         let levels = ducks(1.0, 1.0);
         assert_eq!(levels[99], 1.0);
         let lowest = levels.iter().copied().fold(1.0, f32::min);
-        assert!((0.5..0.55).contains(&lowest), "{lowest}");
-        assert!(levels[115] < 0.6 && levels[499] > 0.95, "{} {}", levels[115], levels[499]);
+        assert!((0.5..0.6).contains(&lowest), "{lowest}");
+        assert!(levels[150] < 0.65 && levels[999] > 0.95, "{} {}", levels[150], levels[999]);
         // Without a sudden change.
-        assert!(levels.windows(2).all(|w| (w[1] - w[0]).abs() < 0.2));
+        assert!(levels.windows(2).all(|w| (w[1] - w[0]).abs() < 0.03));
         // Chimes that are not heard do not count.
         assert!(ducks(1.0, 0.0)[100..].iter().all(|&level| level > 0.99));
     }
